@@ -53,25 +53,20 @@ object Engine {
         if (!s.willAnnounced && s.players.any { it.role == Role.BASKERVILLE && !it.alive }) {
             s = s.copy(willAnnounced = true)
             val heir = s.players.find { it.id == s.heirId && it.alive }
-            if (heir != null) logs.add("ای اهل تبریز! به وصیت باسکرویل، از این پس رأی ${heir.name} دو برابر است.")
+            if (heir != null) logs.add("بنا به وصیتی که رسیده، از این پس رأی ${heir.name} دو برابر است.")
         }
         val sattarDead = s.players.any { it.role == Role.SATTAR_KHAN && !it.alive }
         val baqerDead = s.players.any { it.role == Role.BAQER_KHAN && !it.alive }
         if (!s.leadersPenaltyApplied && sattarDead && baqerDead) {
             s = s.copy(bread = maxOf(0, s.bread - 1), leadersPenaltyApplied = true)
-            logs.add("با خروج هر دو سردار، یک نان از ذخیره‌ی شهر کم شد.")
+            logs.add("یک نان از ذخیره‌ی شهر کم شد.")
         }
         return s
     }
 
     private fun eliminate(g: Game, id: Int, logs: MutableList<String>): Game {
         val p = g.players.find { it.id == id && it.alive } ?: return g
-        var s = g.kill(setOf(id))
-        if (p.role.team == Team.COURT) {
-            s = s.copy(bread = s.bread + 1)
-            logs.add("${p.name} از تیم دربار بود؛ یک نان به شهر اضافه شد.")
-        }
-        return afterDeaths(s, logs)
+        return afterDeaths(g.kill(setOf(id)), logs)
     }
 
     /** اخراج دستی توسط راوی. */
@@ -197,7 +192,7 @@ object Engine {
             val b = baskerville ?: return
             s = s.copy(sacrificeUsed = true)
             dead.add(b.id)
-            logs.add("${b.name} دیشب جان خود را فدا کرد.")
+            logs.add("${b.name} دیشب کشته شد.")
         }
         val wantsSacrifice = n.baskervilleSacrifice && !g.sacrificeUsed
 

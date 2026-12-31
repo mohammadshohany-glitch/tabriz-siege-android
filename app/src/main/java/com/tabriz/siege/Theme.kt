@@ -32,13 +32,20 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-val Gold = Color(0xFFD9B45B)
-val Turquoise = Color(0xFF3CC4B4)
-val Crimson = Color(0xFFD0525F)
-val Parchment = Color(0xFFF3E9D2)
-val Lapis = Color(0xFF15214A)
-val Night = Color(0xFF070A18)
-val Ink = Color(0xFF1B1408)
+// پالت pulp: کرم، مشکی، قرمز خون، خردلی و سبزآبی
+val Gold = Color(0xFFF0B33C)
+val Turquoise = Color(0xFF5CC2BC)
+val Crimson = Color(0xFFF0645A)
+val Blood = Color(0xFFB83028)
+val Parchment = Color(0xFFF7E9CC)
+val Lapis = Color(0xFF241A16)
+val Night = Color(0xFF120D0B)
+val Ink = Color(0xFF16100E)
+val PanelColor = Color(0xF01E1512)
+val AlarmColor = Color(0xF0571914)
+
+/** فونت پوستری برای تیترها. */
+val Display = FontFamily(Font(R.font.lalezar, FontWeight.Normal))
 
 private val Vazir = FontFamily(
     Font(R.font.vazir_regular, FontWeight.Normal),
@@ -51,17 +58,18 @@ private val Vazir = FontFamily(
 fun SiegeTheme(content: @Composable () -> Unit) {
     val base = Typography()
     fun TextStyle.v() = copy(fontFamily = Vazir)
+    fun TextStyle.d() = copy(fontFamily = Display)
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Gold, onPrimary = Ink, secondary = Turquoise, onSecondary = Ink,
             secondaryContainer = Gold, onSecondaryContainer = Ink,
             background = Night, onBackground = Parchment, surface = Lapis, onSurface = Parchment,
-            surfaceVariant = Color(0xFF1D2A58), onSurfaceVariant = Color(0xFFCFC6B0),
-            outline = Color(0x99D9B45B), error = Crimson
+            surfaceVariant = Color(0xFF33241E), onSurfaceVariant = Parchment,
+            outline = Color(0x99F0B33C), error = Crimson
         ),
         typography = Typography(
-            headlineLarge = base.headlineLarge.v(), headlineMedium = base.headlineMedium.v(),
-            headlineSmall = base.headlineSmall.v(), titleLarge = base.titleLarge.v(),
+            headlineLarge = base.headlineLarge.d(), headlineMedium = base.headlineMedium.d(),
+            headlineSmall = base.headlineSmall.d(), titleLarge = base.titleLarge.d(),
             titleMedium = base.titleMedium.v(), titleSmall = base.titleSmall.v(),
             bodyLarge = base.bodyLarge.v(), bodyMedium = base.bodyMedium.v(), bodySmall = base.bodySmall.v(),
             labelLarge = base.labelLarge.v(), labelMedium = base.labelMedium.v(), labelSmall = base.labelSmall.v()
