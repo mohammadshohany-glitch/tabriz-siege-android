@@ -42,10 +42,14 @@ object Engine {
     fun checkVictory(g: Game): Game {
         val court = g.players.count { it.alive && it.role.team == Team.COURT }
         val city = g.players.count { it.alive && it.role.team == Team.CONSTITUTIONALISTS }
+        // رأی دوبرابر، شهر را زنده نگه می‌دارد؛ محرومیت میرهاشم بعد از رأی‌گیری همان روز بی‌اثر است
+        val today = if (g.votedToday) g.copy(mutedId = null) else g
+        fun weight(team: Team) = g.players.filter { it.alive && it.role.team == team }.sumOf { voteWeight(today, it) }
         val (team, message) = when {
             g.bread <= 0 -> Team.COURT to "ذخیره‌ی نان شهر تمام شد و تبریز از پا درآمد."
             court == 0 -> Team.CONSTITUTIONALISTS to "همه‌ی عوامل دربار بیرون رانده شدند. تبریز ایستاد!"
-            court >= city -> Team.COURT to "دربار به برتری عددی رسید و شهر سقوط کرد."
+            court >= city && weight(Team.COURT) >= weight(Team.CONSTITUTIONALISTS) ->
+                Team.COURT to "دربار در شمار و رأی از شهر پیشی گرفت و شهر سقوط کرد."
             else -> return g
         }
         return g.copy(phase = GamePhase.GAME_OVER, winner = team, winnerMessage = message)

@@ -3,12 +3,8 @@ package com.tabriz.siege
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.geometry.Offset
-import kotlin.math.cos
-import kotlin.math.sin
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -437,6 +432,16 @@ private fun NarratorLine(text: String) {
     }
 }
 
+private fun stepEffect(game: Game): Fx? = when (game.step) {
+    NightStep.COURT_AND_MIR -> if (game.night.courtAction != CourtAction.NONE) Fx.COURT else null
+    NightStep.SATTAR -> Fx.FLAG
+    NightStep.BASKERVILLE -> Fx.FIST
+    NightStep.HAKIM -> Fx.HEART
+    NightStep.SEQAT -> Fx.COIN
+    NightStep.BAQER -> Fx.SHOTGUN
+    else -> null
+}
+
 private fun playStepSound(game: Game, sounds: SoundBox) {
     when (game.step) {
         NightStep.COURT_AND_MIR -> {
@@ -505,20 +510,32 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     val n = game.night
     val alive = game.players.filter { it.alive }
     var secretId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var shooting by remember { mutableStateOf(false) }
-    val shot = remember { Animatable(0f) }
-    LaunchedEffect(shooting) {
-        if (shooting) {
-            shot.snapTo(0f)
-            shot.animateTo(SHOT_SECONDS, tween((SHOT_SECONDS * 1000).toInt(), easing = LinearEasing))
-            shooting = false
+    var fx by remember { mutableStateOf<Fx?>(null) }
+    val clock = remember { Animatable(0f) }
+    val latest by rememberUpdatedState(game)
+    /** پس از افکت: نمایش نتیجه‌ی محرمانه یا رفتن به مرحله‌ی بعد. */
+    fun finishStep() {
+        val g = latest
+        val secret = if (!Engine.canAct(g, g.step)) null else when (g.step) {
+            NightStep.BAQER -> g.night.baqerTarget
+            NightStep.INFORMANT -> g.night.informantTarget
+            else -> null
         }
+        if (secret != null) secretId = secret else onGame(Engine.nextStep(g))
     }
 
     fun advance() {
         playStepSound(game, sounds)
-        if (game.step == NightStep.COURT_AND_MIR && n.courtAction != CourtAction.NONE) shooting = true
-        onGame(Engine.nextStep(game))
+        val effect = stepEffect(game)
+        if (effect == null) finishStep() else fx = effect
+    }
+
+    LaunchedEffect(fx) {
+        val effect = fx ?: return@LaunchedEffect
+        clock.snapTo(0f)
+        clock.animateTo(effect.seconds, tween((effect.seconds * 1000).toInt(), easing = LinearEasing))
+        fx = null
+        finishStep()
     }
 
     fun set(night: NightChoice) = onGame(game.copy(night = night))
@@ -530,7 +547,7 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().graphicsLayer { translationX = if (shooting) shake(shot.value) * density else 0f }) {
+    Column(Modifier.fillMaxSize().graphicsLayer { translationX = (fx?.shake(clock.value) ?: 0f) * density }) {
         Banner(Scene.NIGHT, game.step.title, "شبِ پس از روز ${game.day}")
         StepDots(game)
         LazyVerticalGrid(
@@ -663,21 +680,11 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                     onGame(next)
                 }
             } else {
-                GoldButton("مرحله‌ی بعد", Modifier.weight(1f), enabled = ready) {
-                    val secret = if (!Engine.canAct(game, game.step)) null else when (game.step) {
-                        NightStep.BAQER -> n.baqerTarget
-                        NightStep.INFORMANT -> n.informantTarget
-                        else -> null
-                    }
-                    if (secret != null) {
-                        playStepSound(game, sounds)
-                        secretId = secret
-                    } else advance()
-                }
+                GoldButton("مرحله‌ی بعد", Modifier.weight(1f), enabled = ready && fx == null) { advance() }
             }
         }
     }
-    if (shooting) GunshotOverlay { shot.value }
+    fx?.let { effect -> FxOverlay(effect) { clock.value } }
     }
     game.players.find { it.id == secretId }?.let { p ->
         val informant = game.step == NightStep.INFORMANT
@@ -708,46 +715,6 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     }
     // اطمینان از اینکه مرحله‌ی ذخیره‌شده هنوز معتبر است
     LaunchedEffect(game.step) { if (!Engine.isStepAvailable(game, game.step)) onGame(Engine.nextStep(game)) }
-}
-
-private const val SHOT_SECONDS = 2.2f
-
-/** لحظه‌ی هر گلوله (هماهنگ با صدا) و جای آن روی صفحه. */
-private val bullets = listOf(
-    Triple(0f, 0.30f, 0.28f), Triple(0.3f, 0.72f, 0.46f), Triple(0.55f, 0.40f, 0.68f)
-)
-
-private fun shake(t: Float): Float {
-    val last = bullets.lastOrNull { t >= it.first }?.first ?: return 0f
-    val k = 1f - (t - last) / 0.25f
-    return if (k > 0f) sin(t * 90f) * 14f * k else 0f
-}
-
-@Composable
-private fun GunshotOverlay(time: () -> Float) {
-    Canvas(Modifier.fillMaxSize()) {
-        val t = time()
-        val fade = ((SHOT_SECONDS - t) / 0.5f).coerceIn(0f, 1f)
-        bullets.forEachIndexed { i, (at, fx, fy) ->
-            if (t < at) return@forEachIndexed
-            val flash = (1f - (t - at) / 0.2f).coerceIn(0f, 1f)
-            if (flash > 0f) drawRect(Color(0xFFD32F1E), alpha = 0.55f * flash)
-            val c = Offset(size.width * fx, size.height * fy)
-            val r = 18.dp.toPx()
-            val rnd = kotlin.random.Random(i + 5)
-            repeat(11) { k ->
-                val a = k * 0.571f + rnd.nextFloat() * 0.3f
-                val len = r * (2f + rnd.nextFloat() * 3f)
-                drawLine(
-                    Color(0xFFF3E6C4), c, c + Offset(cos(a) * len, sin(a) * len),
-                    strokeWidth = 2.dp.toPx(), alpha = fade
-                )
-            }
-            drawCircle(Color(0xFFE08A1E), r * 1.3f, c, alpha = fade)
-            drawCircle(Color(0xFF0B0806), r, c, alpha = fade)
-            if (flash > 0f) drawCircle(Color.White, r * 3f * flash, c, alpha = flash)
-        }
-    }
 }
 
 @Composable

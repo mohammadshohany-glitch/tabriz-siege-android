@@ -32,11 +32,11 @@ jobs:
           fi
           chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --warning-mode none --console=plain
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --no-daemon --warning-mode none --console=plain
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: tabriz-siege-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
