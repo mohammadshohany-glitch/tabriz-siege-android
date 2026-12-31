@@ -345,7 +345,6 @@ fun TabrizSiegeApp() {
         }
     }
 
-    // فقط مراحل بازیکنانی که هنوز زنده‌اند در شب نمایش داده می‌شود
     fun isStepAvailable(step: NightStep): Boolean = when (step) {
         NightStep.COURT_AND_MIR -> players.any { it.alive && it.role.team == Team.COURT }
         NightStep.SATTAR -> players.any { it.alive && it.role == Role.SATTAR_KHAN } && !sattarWhiteFlagUsed && !sattarSabotageUsed
@@ -455,14 +454,12 @@ fun TabrizSiegeApp() {
             mirHashemTargetId = mirTargetTonight
         }
 
-        // شلیک باقرخان: اگر به عین‌الدوله سپردار بخورد، بی‌صدا سپر می‌سوزد و راوی چیزی اعلام نمی‌کند
         if (baqerShootTargetTonight != null && !baqerShootUsed) {
             baqerShootUsed = true
             val shotTarget = players.find { it.id == baqerShootTargetTonight && it.alive }
             if (shotTarget != null) {
                 if (shotTarget.role == Role.AYN_AL_DAWLA && !aynAlDawlaImmuneUsed) {
                     aynAlDawlaImmuneUsed = true
-                    // هیچ گزارشی به راوی/شهر داده نمی‌شود
                 } else {
                     deadIds.add(shotTarget.id)
                     if (shotTarget.role.team == Team.CONSTITUTIONALISTS) {
@@ -529,7 +526,6 @@ fun TabrizSiegeApp() {
             .background(backgroundBrush)
             .padding(16.dp)
     ) {
-        // هدر بالایی
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -937,14 +933,15 @@ fun TabrizSiegeApp() {
 
                     GamePhase.VOTING -> {
                         val aliveList = players.filter { it.alive }
-                        val eligibleVotersWeight = aliveList.sumOf { p ->
-                            when {
+                        val eligibleVotersWeight: Int = aliveList.sumOf { p ->
+                            val w: Int = when {
                                 mirHashemTargetId == p.id -> 0
                                 baskervilleWillActive && baskervilleWillTargetId == p.id -> 2
                                 else -> 1
                             }
+                            w
                         }
-                        val threshold = (eligibleVotersWeight + 1) / 2 // نصف یا بیشتر
+                        val threshold: Int = (eligibleVotersWeight + 1) / 2
 
                         Text("رأی‌گیری پایان روز $dayNumber", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4AF37))
                         Text("مجموع وزن رأی‌دهندگان زنده: $eligibleVotersWeight  |  حد نصاب خروج: $threshold رأی", fontSize = 13.sp, color = Color.LightGray)
@@ -960,7 +957,7 @@ fun TabrizSiegeApp() {
 
                         LazyColumn(modifier = Modifier.weight(1f)) {
                             items(aliveList) { p ->
-                                val votes = voteCounts[p.id] ?: 0
+                                val votes: Int = voteCounts[p.id] ?: 0
                                 val isEliminatedCandidate = votes >= threshold && threshold > 0
                                 Card(
                                     modifier = Modifier
@@ -995,8 +992,9 @@ fun TabrizSiegeApp() {
                         Button(
                             onClick = {
                                 val topEntry = voteCounts.maxByOrNull { it.value }
+                                val topVotes: Int = topEntry?.value ?: 0
                                 val logs = mutableListOf<String>()
-                                if (topEntry != null && topEntry.value >= threshold && threshold > 0) {
+                                if (topEntry != null && topVotes >= threshold && threshold > 0) {
                                     val eliminated = players.find { it.id == topEntry.key }
                                     if (eliminated != null) {
                                         players = players.map {
@@ -1006,7 +1004,7 @@ fun TabrizSiegeApp() {
                                             bread += 1
                                             " (از تیم دربار بود؛ ۱ نان اضافه شد)"
                                         } else ""
-                                        voteResultText = "نتیجه رأی‌گیری: ${eliminated.name} با ${topEntry.value} رأی خارج شد$teamNote."
+                                        voteResultText = "نتیجه رأی‌گیری: ${eliminated.name} با $topVotes رأی خارج شد$teamNote."
                                         if (eliminated.role == Role.BASKERVILLE && !baskervilleWillAnnounced) {
                                             baskervilleWillActive = true
                                             baskervilleWillAnnounced = true
