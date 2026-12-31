@@ -10,157 +10,299 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** افکت تصویری هر عملیات شب؛ زمان‌ها با صدای همان عملیات هماهنگ‌اند. */
-enum class Fx(val seconds: Float, private val jolts: FloatArray = floatArrayOf()) {
-    COURT(2.2f, floatArrayOf(0f, 0.3f, 0.55f)),
-    SHOTGUN(1.7f, floatArrayOf(0f)),
-    HEART(2.2f, floatArrayOf(0.15f, 1.1f)),
-    FLAG(2.2f),
-    FIST(2.2f),
-    COIN(2.0f);
+/** فریم‌ریت پایین، برای حس انیمیشن‌های قدیمی. */
+private const val FPS = 9f
+private fun frameOf(t: Float) = (t * FPS).toInt()
 
-    /** جابه‌جایی افقی صفحه (dp) در لحظه‌ی t. */
+private val Ink0 = Color(0xFF16100E)
+private val Cream = Color(0xFFF7E9CC)
+private val Red = Color(0xFFB83028)
+private val Mustard = Color(0xFFF0B33C)
+private val Teal = Color(0xFF2E7C7A)
+private val Skin = Color(0xFFE2AA78)
+private val PI_F = PI.toFloat()
+
+/** افکت تصویری هر عملیات شب؛ زمان‌ها با صدای همان عملیات هماهنگ‌اند. */
+enum class Fx(
+    val seconds: Float,
+    val word: String,
+    val ground: Color,
+    val ray: Color,
+    private val jolts: FloatArray = floatArrayOf()
+) {
+    COURT(2.2f, "بَنگ!", Color(0xFFB83028), Color(0xFF96201C), floatArrayOf(0f, 0.33f, 0.55f)),
+    SHOTGUN(1.8f, "بوووم!", Color(0xFFD9701E), Color(0xFFB85412), floatArrayOf(0f)),
+    HEART(2.2f, "تالاپ تولوپ", Color(0xFF2E7C7A), Color(0xFF246464), floatArrayOf(0.15f, 1.1f)),
+    FLAG(2.2f, "فِرررر…", Color(0xFF4A6B8A), Color(0xFF3B5873)),
+    FIST(2.2f, "حمله!", Color(0xFFF0B33C), Color(0xFFDE9628)),
+    COIN(2.0f, "جِرینگ!", Color(0xFF5B3A6E), Color(0xFF48295A));
+
+    /** جابه‌جایی پله‌ای صفحه (dp) در لحظه‌ی t. */
     fun shake(t: Float): Float {
-        var last = -1f
-        for (j in jolts) if (t >= j) last = j
-        val k = if (last < 0f) 0f else 1f - (t - last) / 0.3f
-        return if (k > 0f) sin(t * 90f) * 14f * k else 0f
+        val q = frameOf(t) / FPS
+        val hit = jolts.any { q >= it - 0.05f && q - it < 0.3f }
+        return if (hit) (if (frameOf(t) % 2 == 0) 12f else -12f) else 0f
     }
 }
-
-private val bullets = listOf(
-    Triple(0f, 0.30f, 0.28f), Triple(0.3f, 0.72f, 0.46f), Triple(0.55f, 0.40f, 0.68f)
-)
-private val Outline = Color(0xFF120D0B)
-private val Cream = Color(0xFFF7E9CC)
-private val Skin = Color(0xFFE2AA78)
 
 @Composable
 fun FxOverlay(fx: Fx, time: () -> Float) {
+    val measurer = rememberTextMeasurer()
     // لمس‌ها هنگام افکت گرفته می‌شوند
     Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-        val t = time()
-        val fade = ((fx.seconds - t) / 0.4f).coerceIn(0f, 1f)
+        val f = frameOf(time())
+        val t = f / FPS
+        backdrop(fx, f)
         when (fx) {
-            Fx.COURT -> bullets.forEachIndexed { i, (at, x, y) -> bullet(t, at, x, y, i, fade, Color(0xFFD32F1E)) }
-            Fx.SHOTGUN -> bullet(t, 0f, 0.5f, 0.45f, 7, fade, Color(0xFFF0B33C))
-            Fx.HEART -> heart(t, fade)
-            Fx.FLAG -> flag(t, fade)
-            Fx.FIST -> fist(t, fade)
-            Fx.COIN -> coin(t / fx.seconds)
+            Fx.COURT -> {
+                bullet(t, 0f, 0.30f, 0.42f, 0, f)
+                bullet(t, 0.33f, 0.72f, 0.55f, 1, f)
+                bullet(t, 0.55f, 0.40f, 0.74f, 2, f)
+            }
+            Fx.SHOTGUN -> blast(t, f)
+            Fx.HEART -> heart(t)
+            Fx.FLAG -> flag(t)
+            Fx.FIST -> fist(t)
+            Fx.COIN -> coin(t / fx.seconds, f)
         }
+        grain(f)
+        word(measurer, fx.word, f)
+        frameBorder()
     }
 }
 
-private fun DrawScope.bullet(t: Float, at: Float, fx: Float, fy: Float, seed: Int, fade: Float, flashColor: Color) {
-    if (t < at) return
-    val flash = (1f - (t - at) / 0.2f).coerceIn(0f, 1f)
-    if (flash > 0f) drawRect(flashColor, alpha = 0.55f * flash)
-    val c = Offset(size.width * fx, size.height * fy)
-    val r = 18.dp.toPx()
-    val rnd = kotlin.random.Random(seed + 5)
-    repeat(11) { k ->
-        val a = k * 0.571f + rnd.nextFloat() * 0.3f
-        val len = r * (2f + rnd.nextFloat() * 3f)
-        drawLine(Cream, c, c + Offset(cos(a) * len, sin(a) * len), strokeWidth = 2.dp.toPx(), alpha = fade)
+/** واحد طراحی: عرض صفحه ۴۰۰ واحد است. */
+private val DrawScope.u get() = size.width / 400f
+
+/** پرتوهای چرخان و نقطه‌چین چاپی. */
+private fun DrawScope.backdrop(fx: Fx, f: Int) {
+    drawRect(fx.ground)
+    val far = size.width + size.height
+    repeat(16) { k ->
+        val a = k * PI_F / 8 + f * 0.07f
+        val b = a + PI_F / 16
+        val p = Path()
+        p.moveTo(center.x, center.y)
+        p.lineTo(center.x + far * cos(a), center.y + far * sin(a))
+        p.lineTo(center.x + far * cos(b), center.y + far * sin(b))
+        p.close()
+        drawPath(p, fx.ray)
     }
-    drawCircle(Color(0xFFE08A1E), r * 1.3f, c, alpha = fade)
-    drawCircle(Outline, r, c, alpha = fade)
-    if (flash > 0f) drawCircle(Color.White, r * 3f * flash, c, alpha = flash)
+    val step = 18 * u
+    var y = 0f
+    var row = 0
+    while (y < size.height) {
+        var x = (row % 2) * step / 2
+        val r = step * 0.3f * (y / size.height)
+        while (x < size.width) {
+            drawCircle(Ink0, r, Offset(x, y))
+            x += step
+        }
+        y += step
+        row++
+    }
 }
 
-/** نوار قلب با دو ضربان. */
-private fun DrawScope.heart(t: Float, fade: Float) {
-    drawRect(Outline, alpha = 0.7f * fade)
-    val beat = floatArrayOf(0f, 0f, .07f, -.05f, .11f, 0f, .15f, .06f, .19f, -.36f, .24f, .25f, .28f, 0f, .36f, -.09f, .42f, 0f, .5f, 0f)
+private fun DrawScope.grain(f: Int) {
+    val rnd = kotlin.random.Random(f)
+    repeat(80) {
+        val at = Offset(rnd.nextFloat() * size.width, rnd.nextFloat() * size.height)
+        drawCircle(if (rnd.nextBoolean()) Cream else Ink0, rnd.nextFloat() * 2.4f * u, at)
+    }
+}
+
+private fun DrawScope.frameBorder() {
+    fun box(inset: Float, width: Float, color: Color) = drawRect(
+        color, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(width)
+    )
+    box(6 * u, 14 * u, Ink0)
+    box(14 * u, 5 * u, Cream)
+}
+
+/** نوشته‌ی صدا به سبک کمیک: درشت، کج، با دور کلفت. */
+private fun DrawScope.word(measurer: TextMeasurer, text: String, f: Int) {
+    fun measure(px: Float) = measurer.measure(
+        text, TextStyle(fontFamily = Display, fontSize = px.toSp(), textDirection = TextDirection.Rtl),
+        softWrap = false, maxLines = 1
+    )
+    val base = 92 * u
+    val fit = (320 * u / measure(base).size.width).coerceAtMost(1f)
+    val pop = when (f) {
+        0 -> 1.35f
+        1 -> 0.85f
+        else -> 1f
+    }
+    val layout = measure(base * fit * pop)
+    val mid = Offset(center.x, (center.y - 225 * u).coerceAtLeast(90 * u))
+    val at = Offset(mid.x - layout.size.width / 2f, mid.y - layout.size.height / 2f)
+    val outline = Stroke(17 * u, join = StrokeJoin.Round)
+    rotate(if (f % 2 == 0) -8f else -6f, mid) {
+        drawText(layout, Ink0, at + Offset(7 * u, 8 * u), drawStyle = outline)
+        drawText(layout, Ink0, at, drawStyle = outline)
+        drawText(layout, Cream, at, drawStyle = Fill)
+    }
+}
+
+private fun DrawScope.inked(path: Path, color: Color, width: Float = 5f) {
+    drawPath(path, color, style = Fill)
+    drawPath(path, Ink0, style = Stroke(width * u, join = StrokeJoin.Round))
+}
+
+private fun DrawScope.star(c: Offset, outer: Float, inner: Float, points: Int, color: Color, turn: Float) {
     val p = Path()
-    val mid = size.height / 2
+    repeat(points * 2) { i ->
+        val r = if (i % 2 == 0) outer else inner
+        val a = i * PI_F / points + turn
+        val x = c.x + r * cos(a)
+        val y = c.y + r * sin(a)
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    inked(p, color)
+}
+
+private fun DrawScope.bullet(t: Float, at: Float, fx: Float, fy: Float, seed: Int, f: Int) {
+    if (t < at - 0.05f) return
+    val fresh = t - at < 0.2f
+    val c = Offset(size.width * fx, size.height * fy)
+    star(c, (if (fresh) 85 else 58) * u, (if (fresh) 45 else 26) * u, 11, Mustard, seed + (f % 2) * 0.15f)
+    if (fresh) star(c, 52 * u, 26 * u, 9, Cream, seed.toFloat())
+    drawCircle(Ink0, 18 * u, c)
+}
+
+/** انفجار بزرگ شاتگان با ساچمه‌ها. */
+private fun DrawScope.blast(t: Float, f: Int) {
+    val wobble = (f % 2) * 0.12f
+    val big = if (t < 0.25f) 1.25f else 1f
+    star(center, 180 * u * big, 100 * u * big, 13, Red, wobble)
+    star(center, 125 * u * big, 70 * u * big, 11, Mustard, -wobble)
+    star(center, 70 * u * big, 38 * u * big, 9, Cream, wobble)
+    val rnd = kotlin.random.Random(3)
+    repeat(14) {
+        val a = rnd.nextFloat() * 2 * PI_F
+        val d = (60 + rnd.nextFloat() * 120) * u
+        drawCircle(Ink0, (6 + rnd.nextFloat() * 6) * u, center + Offset(cos(a) * d, sin(a) * d))
+    }
+}
+
+private fun DrawScope.heartShape(c: Offset, s: Float, color: Color) {
+    val p = Path()
+    repeat(40) { i ->
+        val a = i * PI_F / 20
+        val x = c.x + s * 16 * sin(a) * sin(a) * sin(a)
+        val y = c.y - s * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    inked(p, color)
+}
+
+/** قلب تپنده و نوار قلب با دو ضربان. */
+private fun DrawScope.heart(t: Float) {
+    val beating = (t >= 0.1f && t < 0.45f) || (t >= 1.05f && t < 1.4f)
+    val s = 5 * u * (if (beating) 1.3f else 1f)
+    val c = center - Offset(0f, 80 * u)
+    heartShape(c + Offset(8 * u, 8 * u), s, Ink0)
+    heartShape(c, s, Red)
+    val beat = floatArrayOf(0f, 0f, .07f, -.05f, .11f, 0f, .15f, .06f, .19f, -.36f, .24f, .25f, .28f, 0f, .36f, -.09f, .42f, 0f, .5f, 0f)
     val reach = size.width * (t / 1.6f).coerceAtMost(1f)
+    val line = Path()
+    line.moveTo(0f, center.y + 40 * u)
     for (half in 0..1) for (i in beat.indices step 2) {
         val x = (half * 0.5f + beat[i]) * size.width
-        val y = mid + beat[i + 1] * size.width * 0.8f
-        if (half == 0 && i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        if (x <= reach) line.lineTo(x, center.y + 40 * u + beat[i + 1] * size.width * 0.8f)
     }
-    drawContext.canvas.save()
-    drawContext.canvas.clipRect(0f, 0f, reach, size.height)
-    drawPath(p, Color(0xFF5CC2BC), alpha = fade, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawContext.canvas.restore()
+    drawPath(line, Ink0, style = Stroke(15 * u, join = StrokeJoin.Round))
+    drawPath(line, Cream, style = Stroke(7 * u, join = StrokeJoin.Round))
 }
 
-/** پرچم سفیدی که می‌چرخد و موج می‌خورد. */
-private fun DrawScope.flag(t: Float, fade: Float) {
-    drawRect(Outline, alpha = 0.7f * fade)
-    val u = size.width / 400f
-    val c = Offset(size.width / 2, size.height / 2)
-    val turn = (t / 1.5f).coerceAtMost(1f)
-    rotate(720f * (1f - (1f - turn) * (1f - turn)), c) {
-        translate(c.x - 110 * u, c.y - 190 * u) {
-            drawLine(Color(0xFFF0B33C), Offset(0f, 0f), Offset(0f, 370 * u), strokeWidth = 12 * u, alpha = fade)
-            drawCircle(Color(0xFFF0B33C), 12 * u, Offset.Zero, alpha = fade)
-            val cloth = Path()
-            val edge = (0..210 step 10).map { Offset((6 + it) * u, (30 + 16 * sin(it / 34f - t * 9f) * (it / 210f)) * u) }
-            cloth.moveTo(edge[0].x, edge[0].y)
-            edge.forEach { cloth.lineTo(it.x, it.y) }
-            edge.asReversed().forEach { cloth.lineTo(it.x, it.y + 130 * u) }
-            cloth.close()
-            drawPath(cloth, Cream, alpha = fade)
-            drawPath(cloth, Outline, alpha = fade, style = Stroke(5 * u))
+/** پرچم سفیدی که پله‌پله می‌چرخد و بعد موج می‌خورد. */
+private fun DrawScope.flag(t: Float) {
+    val turn = (t / 1.2f).coerceAtMost(1f)
+    rotate(720f * (1f - (1f - turn) * (1f - turn)), center) {
+        val top = center - Offset(110 * u, 160 * u)
+        drawLine(Ink0, top, top + Offset(0f, 360 * u), 22 * u)
+        drawLine(Mustard, top, top + Offset(0f, 360 * u), 12 * u)
+        drawCircle(Mustard, 16 * u, top)
+        drawCircle(Ink0, 16 * u, top, style = Stroke(5 * u))
+        val edge = (0..230 step 10).map {
+            top + Offset((8 + it) * u, (25 + 20 * sin(it / 34f - t * 9f) * (it / 230f)) * u)
         }
+        fun cloth(shift: Offset): Path {
+            val p = Path()
+            p.moveTo(edge[0].x + shift.x, edge[0].y + shift.y)
+            edge.forEach { p.lineTo(it.x + shift.x, it.y + shift.y) }
+            edge.asReversed().forEach { p.lineTo(it.x + shift.x, it.y + 140 * u + shift.y) }
+            p.close()
+            return p
+        }
+        drawPath(cloth(Offset(10 * u, 10 * u)), Ink0)
+        inked(cloth(Offset.Zero), Cream)
     }
 }
 
 /** مشت گره‌کرده که از پایین بالا می‌آید. */
-private fun DrawScope.fist(t: Float, fade: Float) {
-    drawRect(Color(0xFF5A130F), alpha = 0.75f * fade)
-    val u = size.width / 170f
+private fun DrawScope.fist(t: Float) {
+    val k = 2.4f * u
     val p = (t / 0.55f).coerceAtMost(1f)
     val rise = 1f - (1f - p) * (1f - p) * (1f - p)
-    val left = size.width / 2 - 50 * u
-    val top = size.height - (size.height / 2 + 75 * u) * rise
-    fun box(x: Float, y: Float, w: Float, h: Float, r: Float, color: Color) {
-        val at = Offset(left + x * u, top + y * u)
-        val s = Size(w * u, h * u)
-        val corner = CornerRadius(r * u)
-        drawRoundRect(color, at, s, corner, alpha = fade)
-        drawRoundRect(Outline, at, s, corner, style = Stroke(2 * u), alpha = fade)
+    val left = center.x - 50 * k
+    val top = size.height - (size.height - center.y + 60 * k) * rise
+    fun parts(shift: Float, shadow: Boolean) {
+        fun box(x: Float, y: Float, w: Float, h: Float, r: Float, color: Color) {
+            val at = Offset(left + x * k + shift, top + y * k + shift)
+            val s = Size(w * k, h * k)
+            val corner = CornerRadius(r * k)
+            drawRoundRect(if (shadow) Ink0 else color, at, s, corner)
+            drawRoundRect(Ink0, at, s, corner, style = Stroke(5 * u))
+        }
+        box(27f, 88f, 46f, 300f, 6f, Skin)
+        box(22f, 112f, 56f, 300f, 6f, Red)
+        box(12f, 30f, 76f, 66f, 18f, Skin)
+        repeat(4) { box(13f + it * 19f, 8f, 18f, 44f, 9f, Skin) }
+        box(10f, 56f, 58f, 22f, 11f, Skin)
     }
-    box(27f, 88f, 46f, size.height / u, 6f, Skin)
-    box(22f, 112f, 56f, size.height / u, 6f, Color(0xFFB83028))
-    box(12f, 30f, 76f, 66f, 18f, Skin)
-    repeat(4) { box(13f + it * 19f, 8f, 18f, 44f, 9f, Skin) }
-    box(10f, 56f, 58f, 22f, 11f, Skin)
+    parts(10 * u, true)
+    parts(0f, false)
 }
 
-/** سکه‌ای که در هوا می‌چرخد و ناپدید می‌شود. */
-private fun DrawScope.coin(p: Float) {
-    val alpha = ((1f - p) / 0.35f).coerceIn(0f, 1f)
-    val r = size.width * 0.17f
-    val c = Offset(size.width / 2, size.height * (0.75f - 0.45f * sin(p * PI.toFloat() * 0.6f)))
-    val wide = abs(cos(p * 6f * PI.toFloat())).coerceAtLeast(0.08f)
-    val dark = Color(0xFF966414)
-    fun oval(k: Float, color: Color, style: Stroke? = null) {
-        val s = Size(2 * r * k * wide, 2 * r * k)
-        val at = Offset(c.x - s.width / 2, c.y - s.height / 2)
-        if (style == null) drawOval(color, at, s, alpha) else drawOval(color, at, s, alpha, style)
+/** سکه‌ای که در هوا می‌چرخد و با جرقه ناپدید می‌شود. */
+private fun DrawScope.coin(p: Float, f: Int) {
+    val c = Offset(center.x, size.height * (0.75f - 0.45f * sin(p * PI_F * 0.6f)))
+    if (p > 0.8f) {
+        star(c, 110 * u * (p - 0.55f) * 2, 25 * u, 8, Cream, f * 0.3f)
+        return
     }
-    oval(1f, Color(0xFFF0B33C))
-    oval(1f, Outline, Stroke(3.dp.toPx()))
-    oval(0.75f, dark, Stroke(3.dp.toPx()))
+    val r = 80 * u
+    val wide = abs(cos(p * 6f * PI_F)).coerceAtLeast(0.12f)
+    fun oval(k: Float, at: Offset, color: Color, edge: Boolean) {
+        val s = Size(2 * r * k * wide, 2 * r * k)
+        val corner = at - Offset(s.width / 2, s.height / 2)
+        drawOval(color, corner, s)
+        if (edge) drawOval(Ink0, corner, s, style = Stroke(5 * u))
+    }
+    oval(1f, c + Offset(10 * u, 10 * u), Ink0, false)
+    oval(1f, c, Mustard, true)
+    oval(0.72f, c, Color(0xFFE09A22), true)
     repeat(8) {
-        val a = it * PI.toFloat() / 4
-        drawLine(dark, c, c + Offset(cos(a) * r * 0.5f * wide, sin(a) * r * 0.5f), strokeWidth = 3.dp.toPx(), alpha = alpha)
+        val a = it * PI_F / 4
+        drawLine(Ink0, c, c + Offset(cos(a) * r * 0.5f * wide, sin(a) * r * 0.5f), 6 * u)
     }
 }
