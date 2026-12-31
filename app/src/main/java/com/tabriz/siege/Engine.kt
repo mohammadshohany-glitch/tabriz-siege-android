@@ -1,0 +1,292 @@
+package com.tabriz.siege
+
+/** همه‌ی قوانین بازی؛ بدون وابستگی به اندروید تا قابل تست باشد. */
+object Engine {
+    const val MIN_PLAYERS = 6
+
+    private val courtNamed = listOf(Role.AYN_AL_DAWLA, Role.RAHIM_KHAN)
+    private val cityNamed = listOf(
+        Role.SATTAR_KHAN, Role.BAQER_KHAN, Role.HAKIM,
+        Role.BAZAAR_INFORMANT, Role.BASKERVILLE, Role.SEQAT_OL_ISLAM
+    )
+
+    fun minCourt(mir: Boolean) = if (mir) 3 else 1
+    fun maxCourt(playerCount: Int, mir: Boolean) = maxOf(minCourt(mir), (playerCount - 1) / 2)
+
+    /** نقش‌هایی که با این تنظیمات پخش می‌شوند (پیش از بُر زدن). */
+    fun rolePool(playerCount: Int, courtCount: Int, mir: Boolean): List<Role> {
+        val court = courtNamed.toMutableList()
+        if (mir) court.add(Role.MIR_HASHEM)
+        while (court.size < courtCount) court.add(Role.SPY)
+        val cityCount = playerCount - courtCount
+        val city = cityNamed.toMutableList()
+        while (city.size < cityCount) city.add(Role.MOJAHED)
+        return court.take(courtCount) + city.take(cityCount)
+    }
+
+    fun newGame(s: Settings, random: kotlin.random.Random = kotlin.random.Random.Default): Game {
+        val count = s.names.size
+        val court = s.courtCount.coerceIn(minCourt(s.includeMirHashem), maxCourt(count, s.includeMirHashem))
+        val roles = rolePool(count, court, s.includeMirHashem).shuffled(random)
+        return Game(players = s.names.mapIndexed { i, n -> Player(i + 1, n, roles[i]) })
+    }
+
+    private fun Game.alive(role: Role) = players.find { it.role == role && it.alive }
+    private fun Game.kill(ids: Set<Int>) =
+        copy(players = players.map { if (it.id in ids) it.copy(alive = false) else it })
+
+    fun checkVictory(g: Game): Game {
+        val court = g.players.count { it.alive && it.role.team == Team.COURT }
+        val city = g.players.count { it.alive && it.role.team == Team.CONSTITUTIONALISTS }
+        val (team, message) = when {
+            g.bread <= 0 -> Team.COURT to "ذخیره‌ی نان شهر تمام شد و تبریز از پا درآمد."
+            court == 0 -> Team.CONSTITUTIONALISTS to "همه‌ی عوامل دربار بیرون رانده شدند. تبریز ایستاد!"
+            court >= city -> Team.COURT to "دربار به برتری عددی رسید و شهر سقوط کرد."
+            else -> return g
+        }
+        return g.copy(phase = GamePhase.GAME_OVER, winner = team, winnerMessage = message)
+    }
+
+    /** وصیت باسکرویل و جریمه‌ی خروج هر دو رهبر. */
+    private fun afterDeaths(g: Game, logs: MutableList<String>): Game {
+        var s = g
+        if (!s.willAnnounced && s.players.any { it.role == Role.BASKERVILLE && !it.alive }) {
+            s = s.copy(willAnnounced = true)
+            val heir = s.players.find { it.id == s.heirId && it.alive }
+            if (heir != null) logs.add("ای اهل تبریز! به وصیت باسکرویل، از این پس رأی ${heir.name} دو برابر است.")
+        }
+        val sattarDead = s.players.any { it.role == Role.SATTAR_KHAN && !it.alive }
+        val baqerDead = s.players.any { it.role == Role.BAQER_KHAN && !it.alive }
+        if (!s.leadersPenaltyApplied && sattarDead && baqerDead) {
+            s = s.copy(bread = maxOf(0, s.bread - 1), leadersPenaltyApplied = true)
+            logs.add("با خروج هر دو سردار، یک نان از ذخیره‌ی شهر کم شد.")
+        }
+        return s
+    }
+
+    private fun eliminate(g: Game, id: Int, logs: MutableList<String>): Game {
+        val p = g.players.find { it.id == id && it.alive } ?: return g
+        var s = g.kill(setOf(id))
+        if (p.role.team == Team.COURT) {
+            s = s.copy(bread = s.bread + 1)
+            logs.add("${p.name} از تیم دربار بود؛ یک نان به شهر اضافه شد.")
+        }
+        return afterDeaths(s, logs)
+    }
+
+    /** اخراج دستی توسط راوی. */
+    fun expel(g: Game, id: Int): Game {
+        val p = g.players.find { it.id == id && it.alive } ?: return g
+        val logs = mutableListOf("${p.name} از بازی خارج شد.")
+        return checkVictory(eliminate(g, id, logs).copy(report = logs))
+    }
+
+    fun useWhiteFlag(g: Game): Game =
+        if (g.alive(Role.SATTAR_KHAN) == null || g.whiteFlagUsed || g.sattarSabotageUsed) g
+        else g.copy(whiteFlagUsed = true, sattarProtected = true)
+
+    // ---------- روز و رأی‌گیری ----------
+
+    fun isHeir(g: Game, p: Player) = g.willAnnounced && g.heirId == p.id && p.alive
+    fun voteWeight(g: Game, p: Player) = when {
+        g.mutedId == p.id -> 0
+        isHeir(g, p) -> 2
+        else -> 1
+    }
+
+    fun totalWeight(g: Game) = g.players.filter { it.alive }.sumOf { voteWeight(g, it) }
+    fun threshold(g: Game) = (totalWeight(g) + 1) / 2
+
+    fun startVoting(g: Game) = g.copy(phase = GamePhase.VOTING, votes = emptyMap(), defendants = emptyList())
+
+    fun isRevote(g: Game) = g.defendants.isNotEmpty()
+
+    /** بازیکنانی که می‌توان به آن‌ها رأی داد: در رأی دوم فقط مدافعان. */
+    fun candidates(g: Game) =
+        g.players.filter { it.alive && (!isRevote(g) || it.id in g.defendants) }
+
+    fun changeVote(g: Game, id: Int, delta: Int): Game {
+        val v = ((g.votes[id] ?: 0) + delta).coerceIn(0, totalWeight(g))
+        return g.copy(votes = g.votes + (id to v))
+    }
+
+    fun startRevote(g: Game) = g.copy(phase = GamePhase.VOTING, votes = emptyMap())
+
+    /**
+     * رأی اول: هر کس دست‌کم نصف آرا را بگیرد به دفاع می‌رود.
+     * رأی دوم: با همان حد نصاب، بیشترین رأی اخراج می‌شود؛ تساوی یعنی کسی خارج نمی‌شود.
+     */
+    fun finishVoting(g: Game): Game {
+        val need = threshold(g)
+        val passed = candidates(g).map { it.id }.filter { need > 0 && (g.votes[it] ?: 0) >= need }
+        val back = g.copy(phase = GamePhase.DAY, votedToday = true, votes = emptyMap(), defendants = emptyList())
+        if (passed.isEmpty()) {
+            return back.copy(voteText = "هیچ‌کس به حد نصاب ($need رأی) نرسید و کسی خارج نشد.")
+        }
+        if (!isRevote(g)) {
+            return g.copy(phase = GamePhase.DEFENSE, votes = emptyMap(), defendants = passed)
+        }
+        val top = passed.maxOf { g.votes.getValue(it) }
+        val leaders = passed.filter { g.votes[it] == top }
+        if (leaders.size > 1) {
+            return back.copy(voteText = "رأی‌ها مساوی شد ($top رأی)؛ کسی خارج نشد.")
+        }
+        val out = g.players.first { it.id == leaders[0] }
+        val logs = mutableListOf<String>()
+        val s = eliminate(back, out.id, logs)
+        return checkVictory(
+            s.copy(voteText = (listOf("${out.name} با $top رأی از شهر اخراج شد.") + logs).joinToString("\n"))
+        )
+    }
+
+    fun startIntroNight(g: Game) = g.copy(phase = GamePhase.INTRO_NIGHT)
+
+    fun endIntroNight(g: Game) = g.copy(
+        phase = GamePhase.DAY, day = 1, votedToday = false,
+        report = listOf("اولین صبحِ پس از معارفه آغاز شد.")
+    )
+
+    // ---------- شب ----------
+
+    fun isStepAvailable(g: Game, step: NightStep): Boolean = when (step) {
+        NightStep.COURT_AND_MIR -> g.players.any { it.alive && it.role.team == Team.COURT }
+        NightStep.SATTAR -> g.alive(Role.SATTAR_KHAN) != null && !g.whiteFlagUsed && !g.sattarSabotageUsed
+        NightStep.BASKERVILLE -> g.alive(Role.BASKERVILLE) != null
+        NightStep.HAKIM -> g.alive(Role.HAKIM) != null
+        NightStep.SEQAT -> g.alive(Role.SEQAT_OL_ISLAM) != null && !g.seqatUsed && g.bread > 0
+        NightStep.INFORMANT -> g.alive(Role.BAZAAR_INFORMANT) != null
+        NightStep.BAQER -> g.alive(Role.BAQER_KHAN) != null && (!g.baqerShotUsed || !g.baqerShieldUsed)
+        NightStep.RESOLVE -> true
+    }
+
+    private fun stepFrom(g: Game, index: Int) =
+        NightStep.entries.drop(index).first { isStepAvailable(g, it) }
+
+    fun startNight(g: Game): Game {
+        val s = g.copy(
+            phase = GamePhase.NIGHT, night = NightChoice(), mutedId = null,
+            players = g.players.map { it.copy(challenged = false) }
+        )
+        return s.copy(step = stepFrom(s, 0))
+    }
+
+    fun nextStep(g: Game) = g.copy(step = stepFrom(g, g.step.ordinal + 1))
+
+    fun previousStep(g: Game): Game {
+        val prev = NightStep.entries.take(g.step.ordinal).lastOrNull { isStepAvailable(g, it) }
+        return if (prev == null) g else g.copy(step = prev)
+    }
+
+    fun canSabotage(g: Game) = g.alive(Role.RAHIM_KHAN) != null && g.sabotageCount < 2
+
+    fun canHeal(g: Game, p: Player) =
+        p.id != g.hakimLastTarget && !(p.role == Role.HAKIM && g.hakimSelfUsed)
+
+    fun isRumor(role: Role) =
+        (role.team == Team.COURT && role != Role.AYN_AL_DAWLA) ||
+            role == Role.BASKERVILLE || role == Role.SEQAT_OL_ISLAM
+
+    fun resolveNight(g: Game): Game {
+        val n = g.night
+        var s = g
+        val logs = mutableListOf<String>()
+        val dead = mutableSetOf<Int>()
+        val baskerville = g.alive(Role.BASKERVILLE)
+
+        fun sacrifice() {
+            val b = baskerville ?: return
+            s = s.copy(sacrificeUsed = true)
+            dead.add(b.id)
+            logs.add("${b.name} دیشب جان خود را فدا کرد.")
+        }
+        val wantsSacrifice = n.baskervilleSacrifice && !g.sacrificeUsed
+
+        when (n.courtAction) {
+            CourtAction.SABOTAGE -> if (canSabotage(g)) {
+                when {
+                    // اگر ستارخان خنثی کند، باسکرویل بیهوده فدا نمی‌شود
+                    n.sattarAct -> {
+                        s = s.copy(sattarSabotageUsed = true)
+                        logs.add("خرابکاری (${n.sabotageType.title}) خنثی شد و نانی کم نشد.")
+                    }
+                    wantsSacrifice -> {
+                        sacrifice()
+                        logs.add("خرابکاری (${n.sabotageType.title}) خنثی شد.")
+                    }
+                    else -> {
+                        s = s.copy(sabotageCount = s.sabotageCount + 1, bread = maxOf(0, s.bread - 1))
+                        logs.add("خرابکاری در شهر: یک نان از ذخیره کم شد.")
+                    }
+                }
+            }
+            CourtAction.KILL -> {
+                if (wantsSacrifice) sacrifice()
+                if (n.sattarAct) s = s.copy(sattarSabotageUsed = true)
+                val t = g.players.find { it.id == n.courtTarget && it.alive }
+                if (t != null) {
+                    val protected = (t.role == Role.SATTAR_KHAN && g.sattarProtected) ||
+                        (t.role == Role.BAQER_KHAN && n.baqerShield) ||
+                        t.id == n.hakimTarget
+                    if (n.seqatAct && !g.seqatUsed && g.bread > 0) {
+                        // پیام صبح عمداً توانایی پنهان را لو نمی‌دهد
+                        s = s.copy(seqatUsed = true, bread = maxOf(0, s.bread - 1))
+                    } else if (!protected) {
+                        dead.add(t.id)
+                        logs.add("${t.name} دیشب کشته شد.")
+                    }
+                }
+            }
+            CourtAction.SIXTH_SENSE -> {
+                if (wantsSacrifice) sacrifice()
+                if (n.sattarAct) s = s.copy(sattarSabotageUsed = true)
+                val t = g.players.find { it.id == n.courtTarget && it.alive }
+                if (t != null && t.role == n.guessedRole && t.id !in dead) {
+                    dead.add(t.id)
+                    logs.add("${t.name} دیشب کشته شد.")
+                }
+            }
+            CourtAction.NONE -> if (wantsSacrifice) sacrifice()
+        }
+
+        if (n.mirTarget != null && !g.mirUsed) s = s.copy(mirUsed = true, mutedId = n.mirTarget)
+
+        if (n.baqerTarget != null && !g.baqerShotUsed) {
+            s = s.copy(baqerShotUsed = true)
+            val t = g.players.find { it.id == n.baqerTarget && it.alive }
+            if (t != null && t.id !in dead) {
+                if (t.role == Role.AYN_AL_DAWLA && !g.aynImmuneUsed) {
+                    s = s.copy(aynImmuneUsed = true)
+                } else {
+                    dead.add(t.id)
+                    if (t.role.team == Team.CONSTITUTIONALISTS) s = s.copy(bread = maxOf(0, s.bread - 1))
+                    logs.add("${t.name} دیشب کشته شد.")
+                }
+            }
+        }
+
+        if (n.baqerShield) s = s.copy(baqerShieldUsed = true)
+        val hakim = g.players.find { it.role == Role.HAKIM }
+        s = s.copy(
+            hakimLastTarget = n.hakimTarget,
+            hakimSelfUsed = s.hakimSelfUsed || (n.hakimTarget != null && n.hakimTarget == hakim?.id)
+        )
+
+        g.players.find { it.id == n.informantTarget && it.alive }?.let {
+            if (isRumor(it.role)) {
+                logs.add("شایعه در بازار: «دیشب ${it.name} را در حال جابه‌جایی کیسه‌ای آرد دیده‌اند.»")
+            }
+        }
+
+        s = afterDeaths(s.kill(dead), logs)
+        if (logs.isEmpty()) logs.add("شب گذشته بدون تلفات به پایان رسید.")
+
+        return checkVictory(
+            s.copy(
+                phase = GamePhase.DAY, day = s.day + 1, report = logs, voteText = "",
+                votedToday = false, votes = emptyMap(), defendants = emptyList(), sattarProtected = false,
+                night = NightChoice(),
+                players = s.players.map { it.copy(challenged = false) }
+            )
+        )
+    }
+}
