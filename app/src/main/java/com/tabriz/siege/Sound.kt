@@ -8,7 +8,7 @@ import android.net.Uri
 
 enum class Sfx(val res: Int) {
     TAP(R.raw.sfx_tap), FLIP(R.raw.sfx_flip), GAVEL(R.raw.sfx_gavel), NIGHT(R.raw.sfx_night),
-    DEATH(R.raw.sfx_death), VICTORY(R.raw.sfx_victory)
+    DEATH(R.raw.sfx_death), VICTORY(R.raw.sfx_victory), TICK(R.raw.sfx_tick)
 }
 
 class SoundBox(private val context: Context) {

@@ -23,15 +23,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 enum class Scene(val top: Color, val bottom: Color, val orb: Color) {
-    DAWN(Color(0xFF2B2158), Color(0xFFB5654A), Color(0xFFFFD58A)),
-    DAY(Color(0xFF1F5C8B), Color(0xFFD9A05B), Color(0xFFFFE9A8)),
-    VOTE(Color(0xFF2A1020), Color(0xFF8E3B3B), Color(0xFFE9B06A)),
-    NIGHT(Color(0xFF03040D), Color(0xFF1B2452), Color(0xFFE8E6D8))
+    DAWN(Color(0xFF7A231D), Color(0xFFE2782F), Color(0xFFF7E9CC)),
+    DAY(Color(0xFFB83028), Color(0xFFF0B33C), Color(0xFFF7E9CC)),
+    VOTE(Color(0xFF16100E), Color(0xFFB83028), Color(0xFFF0B33C)),
+    NIGHT(Color(0xFF0B1216), Color(0xFF1F5E66), Color(0xFFF7E9CC))
 }
 
 /** سربرگ هر مرحله: آسمان تبریز و سایه‌ی ارگ علیشاه. */
@@ -45,7 +47,7 @@ fun Banner(scene: Scene, title: String, subtitle: String? = null) {
     Box(
         Modifier.fillMaxWidth().padding(bottom = 8.dp).height(116.dp).clip(shape)
             .background(Brush.verticalGradient(listOf(scene.top, scene.bottom)))
-            .border(1.dp, Gold.copy(alpha = 0.7f), shape)
+            .border(3.dp, Parchment, shape)
     ) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
@@ -78,12 +80,13 @@ fun Banner(scene: Scene, title: String, subtitle: String? = null) {
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                title, color = Parchment, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.headlineSmall
+                title, color = Parchment, textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.headlineMedium.copy(shadow = Shadow(Ink, Offset(5f, 5f), 1f))
             )
             if (subtitle != null) Text(
-                subtitle, color = Parchment, textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall
+                subtitle, color = Parchment, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold,
+                fontStyle = FontStyle.Italic,
+                style = MaterialTheme.typography.bodySmall.copy(shadow = Shadow(Ink, Offset(2f, 2f), 3f))
             )
         }
     }

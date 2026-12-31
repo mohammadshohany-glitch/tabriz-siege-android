@@ -1,7 +1,5 @@
 package com.tabriz.siege
 
-import android.media.AudioManager
-import android.media.ToneGenerator
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -140,12 +138,10 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     var speakerId by rememberSaveable { mutableStateOf<Int?>(null) }
     var total by rememberSaveable { mutableIntStateOf(60) }
     var seconds by rememberSaveable { mutableIntStateOf(0) }
-    val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }.getOrNull() }
-    DisposableEffect(Unit) { onDispose { tone?.release() } }
 
     LaunchedEffect(speakerId, seconds) {
         if (speakerId != null && seconds > 0) {
-            if (seconds <= 3 && sounds.effects) tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+            if (seconds <= 3) sounds.play(Sfx.TICK)
             delay(1000)
             seconds -= 1
             if (seconds == 0) speakerId = null
@@ -258,7 +254,7 @@ private fun VotingScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) 
                     if (need > 0) (votes.toFloat() / need).coerceAtMost(1f) else 0f, label = "votes"
                 )
                 Panel(
-                    color = if (over) Color(0xF05A1F2C) else Color(0xE6151F45),
+                    color = if (over) AlarmColor else PanelColor,
                     accent = if (over) Crimson else Gold
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,8 +290,6 @@ private fun DefenseScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit)
     var speakerId by rememberSaveable { mutableStateOf<Int?>(null) }
     var seconds by rememberSaveable { mutableIntStateOf(0) }
     var done by rememberSaveable { mutableStateOf("") }
-    val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }.getOrNull() }
-    DisposableEffect(Unit) { onDispose { tone?.release() } }
 
     fun finish() {
         speakerId?.let { done = "$done,$it," }
@@ -305,7 +299,7 @@ private fun DefenseScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit)
     LaunchedEffect(speakerId, seconds) {
         if (speakerId != null) {
             if (seconds > 0) {
-                if (seconds <= 3 && sounds.effects) tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+                if (seconds <= 3) sounds.play(Sfx.TICK)
                 delay(1000)
                 seconds -= 1
             } else {
@@ -392,7 +386,7 @@ private fun LazyGridScope.pick(
     items(players) { p ->
         val on = selected == p.id
         Panel(
-            color = if (on) Gold else Color(0xE6151F45),
+            color = if (on) Gold else PanelColor,
             onClick = if (enabled(p)) ({ onPick(if (on) null else p.id) }) else null
         ) {
             Text(

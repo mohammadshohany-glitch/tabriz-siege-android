@@ -1,6 +1,11 @@
 package com.tabriz.siege
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -35,12 +43,15 @@ fun HomeScreen(hasGame: Boolean, onContinue: () -> Unit, onNew: () -> Unit, onGu
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Image(
-            painter = painterResource(R.drawable.app_icon), contentDescription = "محاصره‌ی تبریز",
-            modifier = Modifier.fillMaxWidth(0.82f).aspectRatio(1f)
-                .clip(CutCornerShape(24.dp)).border(2.dp, Gold, CutCornerShape(24.dp))
+            painter = painterResource(R.drawable.poster), contentDescription = "محاصره‌ی تبریز",
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier.fillMaxWidth().aspectRatio(0.8f)
         )
         Panel {
-            Text("تبریز، ۱۲۸۷ خورشیدی", color = Gold, fontWeight = FontWeight.Black, fontSize = 17.sp)
+            Text(
+                "تبریز، ۱۲۸۷ خورشیدی", color = Gold, style = MaterialTheme.typography.titleLarge,
+                textDecoration = TextDecoration.Underline
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 "مجلس به توپ بسته شده و استبداد برگشته است. تنها تبریز هنوز ایستاده؛ شهری در محاصره که هر روز " +
@@ -48,6 +59,7 @@ fun HomeScreen(hasGame: Boolean, onContinue: () -> Unit, onNew: () -> Unit, onGu
                     "پیش از آنکه نان تمام شود یا شهر از درون سقوط کند.",
                 lineHeight = 26.sp
             )
+            Text("خائن میان شماست.", color = Crimson, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic)
         }
         if (hasGame) GoldButton("ادامه‌ی بازی", onClick = onContinue)
         if (hasGame) GhostButton("بازی جدید", Modifier.fillMaxWidth(), onClick = onNew)
@@ -183,7 +195,7 @@ fun GuideScreen(onBack: () -> Unit) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(rules) { (title, body) ->
                     Panel {
-                        Text(title, color = Gold, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                        Text(title, color = Gold, style = MaterialTheme.typography.titleLarge, textDecoration = TextDecoration.Underline)
                         Text(body, lineHeight = 25.sp)
                     }
                 }
@@ -196,6 +208,7 @@ fun GuideScreen(onBack: () -> Unit) {
                         Heading(role.title, role.team.title)
                         Text(role.abilitySummary, color = teamColor(role.team), fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(6.dp))
+                        Text("برگی از تاریخ", color = Gold, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline)
                         Text(role.history, lineHeight = 25.sp, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -203,5 +216,30 @@ fun GuideScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         GoldButton("بازگشت", onClick = onBack)
+    }
+}
+
+/** چند ثانیه‌ی اول: لوگو و نام سازنده. */
+@Composable
+fun SplashScreen(onDone: () -> Unit) {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        alpha.animateTo(1f, tween(900))
+        delay(2300)
+        onDone()
+    }
+    Column(
+        Modifier.fillMaxSize().background(Night).padding(24.dp).graphicsLayer { this.alpha = alpha.value },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(
+            painter = painterResource(R.drawable.app_icon), contentDescription = "لوگو",
+            modifier = Modifier.fillMaxWidth(0.75f).aspectRatio(1f)
+                .clip(CutCornerShape(24.dp)).border(3.dp, Parchment, CutCornerShape(24.dp))
+        )
+        Spacer(Modifier.height(20.dp))
+        Text("محاصره‌ی تبریز", color = Parchment, style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(36.dp))
+        Text("Creator: Shohani", color = Gold, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, fontSize = 18.sp)
     }
 }

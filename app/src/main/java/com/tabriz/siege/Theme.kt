@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
@@ -73,49 +75,29 @@ fun SiegeTheme(content: @Composable () -> Unit) {
             titleMedium = base.titleMedium.v(), titleSmall = base.titleSmall.v(),
             bodyLarge = base.bodyLarge.v(), bodyMedium = base.bodyMedium.v(), bodySmall = base.bodySmall.v(),
             labelLarge = base.labelLarge.v(), labelMedium = base.labelMedium.v(), labelSmall = base.labelSmall.v()
-        ),
-        content = content
+        ),        // رنگ پیش‌فرض متن؛ بدون این، متن‌ها سیاه می‌شدند
+        content = { CompositionLocalProvider(LocalContentColor provides Parchment, content = content) }
     )
 }
 
-/** زمینه‌ی لاجوردی با نقش ستاره‌ی هشت‌پر کاشی تبریز. */
+/** زمینه‌ی پوستری تبریز برای روز و شب. */
 @Composable
 fun TileBackground(night: Boolean, content: @Composable BoxScope.() -> Unit) {
-    val colors = if (night) listOf(Color(0xFF02030A), Night, Color(0xFF0B1030))
-    else listOf(Color(0xFF1B2A5C), Color(0xFF111A3D), Night)
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colors))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cell = 72.dp.toPx()
-            val star = Path()
-            for (i in 0 until 16) {
-                val a = i * PI / 8
-                val r = if (i % 2 == 0) cell * 0.42f else cell * 0.30f
-                val x = (r * cos(a)).toFloat()
-                val y = (r * sin(a)).toFloat()
-                if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
-            }
-            star.close()
-            var y = 0f
-            while (y < size.height + cell) {
-                var x = 0f
-                while (x < size.width + cell) {
-                    val p = Path().apply { addPath(star, Offset(x, y)) }
-                    drawPath(p, Gold.copy(alpha = if (night) 0.04f else 0.07f), style = Stroke(1.dp.toPx()))
-                    x += cell
-                }
-                y += cell
-            }
-        }
+    Box(Modifier.fillMaxSize().background(Night)) {
+        Image(
+            painter = painterResource(if (night) R.drawable.bg_night else R.drawable.bg_day),
+            contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+        )
         content()
     }
 }
 
-private val frameShape = CutCornerShape(12.dp)
+private val frameShape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp)
 
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
-    color: Color = Color(0xE6151F45),
+    color: Color = PanelColor,
     accent: Color = Gold,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -125,7 +107,7 @@ fun Panel(
             .fillMaxWidth()
             .clip(frameShape)
             .background(color)
-            .border(1.dp, accent.copy(alpha = 0.65f), frameShape)
+            .border(2.dp, accent.copy(alpha = 0.85f), frameShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(14.dp),
         content = content
@@ -136,15 +118,24 @@ fun Panel(
 fun GoldButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick, enabled = enabled, shape = frameShape,
-        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp)
-    ) { Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        border = BorderStroke(2.dp, if (enabled) Parchment else Parchment.copy(alpha = 0.25f)),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Blood, contentColor = Parchment,
+            disabledContainerColor = Lapis, disabledContentColor = Parchment.copy(alpha = 0.55f)
+        ),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)
+    ) { Text(text, style = MaterialTheme.typography.titleLarge) }
 }
 
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick, enabled = enabled, shape = frameShape,
-        border = BorderStroke(1.dp, Gold.copy(alpha = if (enabled) 0.8f else 0.3f)),
+        border = BorderStroke(1.5.dp, Gold.copy(alpha = if (enabled) 1f else 0.3f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = PanelColor, contentColor = Parchment,
+            disabledContainerColor = PanelColor, disabledContentColor = Parchment.copy(alpha = 0.4f)
+        ),
         modifier = modifier.heightIn(min = 46.dp)
     ) { Text(text) }
 }
@@ -153,12 +144,12 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = 
 fun Heading(text: String, subtitle: String? = null) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
+            text, style = MaterialTheme.typography.headlineSmall, textDecoration = TextDecoration.Underline,
             color = Gold, textAlign = TextAlign.Center
         )
         if (subtitle != null) {
             Text(
-                subtitle, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                subtitle, style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

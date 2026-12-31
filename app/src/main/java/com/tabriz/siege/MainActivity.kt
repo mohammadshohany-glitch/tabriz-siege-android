@@ -87,6 +87,12 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
         screen = if (screen == Screen.GUIDE) guideFrom else Screen.HOME
     }
 
+    var splash by rememberSaveable { mutableStateOf(true) }
+    if (splash) {
+        SplashScreen { splash = false }
+        return
+    }
+
     val openGuide = { guideFrom = screen; screen = Screen.GUIDE }
 
     TileBackground(night = isNight) {
@@ -96,7 +102,7 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
                     IconButton(onClick = { screen = Screen.HOME }) { Icon(Icons.Default.Home, "خانه", tint = Gold) }
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                    Text("محاصره‌ی تبریز", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge)
+                    Text("محاصره‌ی تبریز", color = Parchment, style = MaterialTheme.typography.headlineSmall)
                     val g = game
                     if (screen == Screen.GAME && g != null && g.phase != GamePhase.ROLE_REVEAL) {
                         Text(
