@@ -22,12 +22,18 @@ class SoundBox(private val context: Context) {
     private var musicKey: String? = null
     private var rooster: MediaPlayer? = null
     var effects = true
+    var effectsVolume = 1f
+    var musicVolume = 0.7f
+        set(value) {
+            field = value
+            music?.setVolume(value, value)
+        }
 
     fun play(s: Sfx) {
-        if (effects) ids[s]?.let { pool.play(it, 1f, 1f, 1, 0, 1f) }
+        if (effects) ids[s]?.let { pool.play(it, effectsVolume, effectsVolume, 1, 0, 1f) }
     }
 
-    /** choice: default ، none یا URI فایل انتخابی. */
+    /** choice: default ، night2 ، night3 ، none یا URI فایل افزوده‌شده. */
     fun startNight(choice: String) {
         if (choice == musicKey && music != null) {
             music?.start()
@@ -35,12 +41,19 @@ class SoundBox(private val context: Context) {
         }
         stopNight()
         if (choice == "none") return
-        val custom = if (choice == "default") null else runCatching {
+        val builtIn = when (choice) {
+            "night2" -> R.raw.night_2
+            "night3" -> R.raw.night_3
+            "default" -> R.raw.night_loop
+            else -> null
+        }
+        val custom = if (builtIn != null) null else runCatching {
             MediaPlayer.create(context, Uri.parse(choice))
         }.getOrNull()
         // اگر فایل انتخابی در دسترس نبود، صدای پیش‌فرض پخش می‌شود
-        music = (custom ?: MediaPlayer.create(context, R.raw.night_loop))?.apply {
+        music = (custom ?: MediaPlayer.create(context, builtIn ?: R.raw.night_loop))?.apply {
             isLooping = true
+            setVolume(musicVolume, musicVolume)
             start()
         }
         musicKey = choice
@@ -65,7 +78,10 @@ class SoundBox(private val context: Context) {
     fun rooster() {
         if (!effects) return
         rooster?.release()
-        rooster = MediaPlayer.create(context, R.raw.rooster_crow)?.apply { start() }
+        rooster = MediaPlayer.create(context, R.raw.rooster_crow)?.apply {
+            setVolume(effectsVolume, effectsVolume)
+            start()
+        }
     }
 
     fun release() {

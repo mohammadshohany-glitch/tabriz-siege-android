@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 
 /** صفحه‌ی معرفی‌نامه. */
 @Composable
-fun HomeScreen(hasGame: Boolean, onContinue: () -> Unit, onNew: () -> Unit, onGuide: () -> Unit) {
+fun HomeScreen(hasGame: Boolean, onContinue: () -> Unit, onNew: () -> Unit, onGuide: () -> Unit, onSettings: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -65,6 +65,7 @@ fun HomeScreen(hasGame: Boolean, onContinue: () -> Unit, onNew: () -> Unit, onGu
         if (hasGame) GhostButton("بازی جدید", Modifier.fillMaxWidth(), onClick = onNew)
         else GoldButton("بازی جدید", onClick = onNew)
         GhostButton("راهنما و کارت‌ها", Modifier.fillMaxWidth(), onClick = onGuide)
+        GhostButton("تنظیمات", Modifier.fillMaxWidth(), onClick = onSettings)
     }
 }
 
@@ -175,7 +176,7 @@ fun Confirm(text: String, onDismiss: () -> Unit, onYes: () -> Unit) {
 private val rules = listOf(
     "هدف" to "مشروطه‌خواهان: بیرون راندن همه‌ی درباری‌ها.\nدربار: تمام شدن نان شهر، یا برابر شدن تعدادشان با مشروطه‌خواهان.",
     "آغاز بازی" to "هر بازیکن کارتش را مخفیانه می‌بیند. روز معارفه چالش و رأی‌گیری ندارد و در شب معارفه درباری‌ها هم را می‌شناسند.",
-    "روز" to "راوی خبر صبح را می‌خواند. هر کس یک دقیقه صحبت و یک چالش ۳۰ ثانیه‌ای دارد. سپس رأی‌گیری: هر کس دست‌کم نصف آرا را بگیرد یک دقیقه دفاع می‌کند و بعد رأی‌گیری دوباره انجام می‌شود. در رأی دوم هم دست‌کم نصف آرا لازم است و در تساوی کسی خارج نمی‌شود. نقش کسی که از بازی خارج می‌شود اعلام نمی‌شود.",
+    "روز" to "راوی خبر صبح را می‌خواند. هر کس یک دقیقه صحبت و یک چالش ۳۰ ثانیه‌ای دارد. سپس رأی‌گیری: هر کس دست‌کم نصف آرا را بگیرد یک دقیقه دفاع می‌کند و بعد رأی‌گیری دوباره انجام می‌شود. در رأی دوم هم دست‌کم نصف آرا لازم است. در تساوی، اگر یکی داوطلبانه بیرون نرود شهر یک نان از دست می‌دهد. نوبت صحبت هر کس در هر روز فقط یک بار است. نقش کسی که از بازی خارج می‌شود اعلام نمی‌شود.",
     "شب" to "دربار یکی از سه کار را انتخاب می‌کند: قتل، خرابکاری (حداکثر دو بار و فقط با زنده بودن رحیم‌خان) یا حس ششم (حدس درست نقش، هدف را حذف می‌کند). سپس نقش‌های شهر به ترتیب بیدار می‌شوند.",
     "استعلام خبرچین" to "شایعه منتشر می‌شود درباره‌ی: رحیم‌خان، جاسوس، میرهاشم، باسکرویل و ثقةالاسلام.\nشایعه‌ای نیست درباره‌ی: عین‌الدوله، ستارخان، باقرخان، حکیم و مجاهد.",
     "دو سردار" to "اگر ستارخان و باقرخان هر دو از بازی خارج شوند، یک نان از شهر کم می‌شود."

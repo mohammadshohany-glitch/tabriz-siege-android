@@ -74,7 +74,7 @@ enum class Role(val title: String, val team: Team, val history: String, val abil
     )
 }
 
-enum class GamePhase { ROLE_REVEAL, INTRO_DAY, INTRO_NIGHT, DAY, VOTING, DEFENSE, NIGHT, GAME_OVER }
+enum class GamePhase { ROLE_REVEAL, INTRO_DAY, INTRO_NIGHT, DAY, VOTING, DEFENSE, TIE, NIGHT, GAME_OVER }
 enum class CourtAction { NONE, KILL, SABOTAGE, SIXTH_SENSE }
 enum class SabotageType(val title: String) {
     BURN("آتش زدن انبار آذوقه"),
@@ -97,7 +97,9 @@ data class Player(
     val role: Role,
     val alive: Boolean = true,
     val challenged: Boolean = false,
-    val seenCard: Boolean = false
+    val seenCard: Boolean = false,
+    /** نوبت صحبت امروزش تمام شده است. */
+    val spoke: Boolean = false
 )
 
 data class NightChoice(
@@ -153,7 +155,10 @@ data class Settings(
     val names: List<String> = emptyList(),
     val courtCount: Int = 3,
     val includeMirHashem: Boolean = false,
-    /** default ، none یا آدرس (URI) فایل انتخابی */
+    /** default ، night2 ، night3 ، none یا آدرس (URI) فایل افزوده‌شده */
     val nightMusic: String = "default",
-    val effects: Boolean = true
+    val effects: Boolean = true,
+    val musicVolume: Int = 70,
+    val effectsVolume: Int = 100,
+    val customSounds: List<String> = emptyList()
 )

@@ -124,7 +124,7 @@ object Engine {
         val top = passed.maxOf { g.votes.getValue(it) }
         val leaders = passed.filter { g.votes[it] == top }
         if (leaders.size > 1) {
-            return back.copy(voteText = "رأی‌ها مساوی شد ($top رأی)؛ کسی خارج نشد.")
+            return g.copy(phase = GamePhase.TIE, votes = emptyMap(), defendants = leaders)
         }
         val out = g.players.first { it.id == leaders[0] }
         val logs = mutableListOf<String>()
@@ -134,10 +134,31 @@ object Engine {
         )
     }
 
+    /** تساوی: یا یکی داوطلبانه خارج می‌شود، یا شهر یک نان از دست می‌دهد. */
+    fun resolveTie(g: Game, volunteerId: Int?): Game {
+        if (g.phase != GamePhase.TIE) return g
+        val back = g.copy(phase = GamePhase.DAY, votedToday = true, defendants = emptyList())
+        val volunteer = g.players.find { it.id == volunteerId && it.alive && it.id in g.defendants }
+        if (volunteer == null) {
+            return checkVictory(
+                back.copy(
+                    bread = maxOf(0, g.bread - 1),
+                    voteText = "شهر به تصمیم نرسید و یک نان از دست رفت."
+                )
+            )
+        }
+        val logs = mutableListOf<String>()
+        val s = eliminate(back, volunteer.id, logs)
+        return checkVictory(
+            s.copy(voteText = (listOf("${volunteer.name} داوطلبانه از شهر بیرون رفت.") + logs).joinToString("\n"))
+        )
+    }
+
     fun startIntroNight(g: Game) = g.copy(phase = GamePhase.INTRO_NIGHT)
 
     fun endIntroNight(g: Game) = g.copy(
         phase = GamePhase.DAY, day = 1, votedToday = false,
+        players = g.players.map { it.copy(spoke = false, challenged = false) },
         report = listOf("اولین صبحِ پس از معارفه آغاز شد.")
     )
 
@@ -160,7 +181,7 @@ object Engine {
     fun startNight(g: Game): Game {
         val s = g.copy(
             phase = GamePhase.NIGHT, night = NightChoice(), mutedId = null,
-            players = g.players.map { it.copy(challenged = false) }
+            players = g.players.map { it.copy(challenged = false, spoke = false) }
         )
         return s.copy(step = stepFrom(s, 0))
     }
@@ -280,7 +301,7 @@ object Engine {
                 phase = GamePhase.DAY, day = s.day + 1, report = logs, voteText = "",
                 votedToday = false, votes = emptyMap(), defendants = emptyList(), sattarProtected = false,
                 night = NightChoice(),
-                players = s.players.map { it.copy(challenged = false) }
+                players = s.players.map { it.copy(challenged = false, spoke = false) }
             )
         )
     }

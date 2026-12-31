@@ -1,31 +1,27 @@
 package com.tabriz.siege
 
-import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-enum class Screen { HOME, SETUP, GUIDE, GAME }
+enum class Screen { HOME, SETUP, GUIDE, SETTINGS, GAME }
 
 class MainActivity : ComponentActivity() {
     private lateinit var sounds: SoundBox
@@ -64,17 +60,21 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
     var guideFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
     var settings by remember { mutableStateOf(store.loadSettings()) }
     var game by remember { mutableStateOf(store.loadGame()) }
-    var soundDialog by rememberSaveable { mutableStateOf(false) }
+    var settingsFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
 
     // هر تغییر بلافاصله ذخیره می‌شود تا با چرخیدن یا بستن برنامه چیزی نپرد
     val setSettings: (Settings) -> Unit = { settings = it; store.saveSettings(it) }
     val setGame: (Game?) -> Unit = { game = it; store.saveGame(it) }
     sounds.effects = settings.effects
+    sounds.effectsVolume = settings.effectsVolume / 100f
+    sounds.musicVolume = settings.musicVolume / 100f
 
     val phase = game?.phase
     val isNight = screen == Screen.GAME && (phase == GamePhase.NIGHT || phase == GamePhase.INTRO_NIGHT)
-    LaunchedEffect(isNight, settings.nightMusic) {
-        if (isNight) sounds.startNight(settings.nightMusic) else sounds.stopNight()
+    // در صفحه‌ی تنظیمات، صدای انتخاب‌شده برای پیش‌شنیدن پخش می‌شود
+    val playNight = isNight || screen == Screen.SETTINGS
+    LaunchedEffect(playNight, settings.nightMusic) {
+        if (playNight) sounds.startNight(settings.nightMusic) else sounds.stopNight()
     }
 
     val view = LocalView.current
@@ -84,7 +84,11 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
     }
 
     BackHandler(enabled = screen != Screen.HOME) {
-        screen = if (screen == Screen.GUIDE) guideFrom else Screen.HOME
+        screen = when (screen) {
+            Screen.GUIDE -> guideFrom
+            Screen.SETTINGS -> settingsFrom
+            else -> Screen.HOME
+        }
     }
 
     var splash by rememberSaveable { mutableStateOf(true) }
@@ -94,6 +98,12 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
     }
 
     val openGuide = { guideFrom = screen; screen = Screen.GUIDE }
+    val openSettings = {
+        if (screen != Screen.SETTINGS) {
+            settingsFrom = screen
+            screen = Screen.SETTINGS
+        }
+    }
 
     TileBackground(night = isNight) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -115,7 +125,7 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
                 if (screen != Screen.GUIDE) {
                     IconButton(onClick = openGuide) { Icon(Icons.Default.MenuBook, "راهنما", tint = Gold) }
                 }
-                IconButton(onClick = { soundDialog = true }) { Icon(Icons.Default.MusicNote, "صدا", tint = Gold) }
+                IconButton(onClick = openSettings) { Icon(Icons.Default.Settings, "تنظیمات", tint = Gold) }
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -125,7 +135,8 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
                         hasGame = g != null && g.phase != GamePhase.GAME_OVER,
                         onContinue = { screen = Screen.GAME },
                         onNew = { sounds.play(Sfx.TAP); screen = Screen.SETUP },
-                        onGuide = openGuide
+                        onGuide = openGuide,
+                        onSettings = openSettings
                     )
                     Screen.SETUP -> SetupScreen(
                         settings = settings,
@@ -137,6 +148,7 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
                             screen = Screen.GAME
                         }
                     )
+                    Screen.SETTINGS -> SettingsScreen(settings, setSettings, sounds, onBack = { screen = settingsFrom })
                     Screen.GUIDE -> GuideScreen(onBack = { screen = guideFrom })
                     Screen.GAME -> if (g == null) {
                         LaunchedEffect(Unit) { screen = Screen.HOME }
@@ -151,47 +163,4 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
         }
     }
 
-    if (soundDialog) SoundDialog(settings, setSettings) { soundDialog = false }
-}
-
-@Composable
-private fun SoundDialog(settings: Settings, onChange: (Settings) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val latest by rememberUpdatedState(settings)
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            onChange(latest.copy(nightMusic = uri.toString()))
-        }
-    }
-    val custom = settings.nightMusic != "default" && settings.nightMusic != "none"
-
-    @Composable
-    fun Option(label: String, selected: Boolean, onClick: () -> Unit) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected, onClick = onClick)
-            TextButton(onClick = onClick) { Text(label) }
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("تنظیمات صدا") },
-        text = {
-            Column {
-                Text("صدای شب", color = Gold, fontWeight = FontWeight.Bold)
-                Option("پیش‌فرض (شب تبریز)", settings.nightMusic == "default") { onChange(settings.copy(nightMusic = "default")) }
-                Option(if (custom) "فایل انتخابی من ✓ (تعویض)" else "انتخاب از گوشی…", custom) { picker.launch(arrayOf("audio/*")) }
-                Option("بی‌صدا", settings.nightMusic == "none") { onChange(settings.copy(nightMusic = "none")) }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("افکت‌های صوتی و خروس", Modifier.weight(1f))
-                    Switch(checked = settings.effects, onCheckedChange = { onChange(settings.copy(effects = it)) })
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("بستن") } }
-    )
 }

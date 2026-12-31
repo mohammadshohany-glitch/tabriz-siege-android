@@ -53,6 +53,7 @@ fun GameScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit, onNewGame:
             GamePhase.INTRO_DAY, GamePhase.DAY -> DayScreen(shown, sounds, onGame)
             GamePhase.VOTING -> VotingScreen(shown, sounds, onGame)
             GamePhase.DEFENSE -> DefenseScreen(shown, sounds, onGame)
+            GamePhase.TIE -> TieScreen(shown, sounds, onGame)
             GamePhase.INTRO_NIGHT -> IntroNightScreen(shown, sounds, onGame)
             GamePhase.NIGHT -> NightScreen(shown, sounds, onGame)
             GamePhase.GAME_OVER -> GameOverScreen(shown, onNewGame)
@@ -206,8 +207,11 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                         TextButton(onClick = { expelId = p.id }) { Text("اخراج", color = Crimson) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GhostButton("۱ دقیقه") { speak(p.id, 60) }
-                        if (!intro) GhostButton("چالش ۳۰ث", enabled = !p.challenged) {
+                        GhostButton(if (p.spoke) "صحبت کرد ✓" else "۱ دقیقه", enabled = !p.spoke && speakerId == null) {
+                            speak(p.id, 60)
+                            onGame(game.copy(players = game.players.map { if (it.id == p.id) it.copy(spoke = true) else it }))
+                        }
+                        if (!intro) GhostButton("چالش ۳۰ث", enabled = !p.challenged && speakerId == null) {
                             speak(p.id, 30)
                             onGame(game.copy(players = game.players.map { if (it.id == p.id) it.copy(challenged = true) else it }))
                         }
@@ -289,7 +293,7 @@ private fun VotingScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) 
 private fun DefenseScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     var speakerId by rememberSaveable { mutableStateOf<Int?>(null) }
     var seconds by rememberSaveable { mutableIntStateOf(0) }
-    var done by rememberSaveable { mutableStateOf("") }
+    var done by rememberSaveable(game.day) { mutableStateOf("") }
 
     fun finish() {
         speakerId?.let { done = "$done,$it," }
@@ -336,7 +340,7 @@ private fun DefenseScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit)
                         Text(p.name, fontWeight = FontWeight.Black, fontSize = 20.sp)
                         Spacer(Modifier.height(6.dp))
                         if (speaking) GhostButton("پایان دفاع") { finish() }
-                        else GhostButton(if (defended) "دفاع کرد ✓ (دوباره)" else "شروع دفاع ۱ دقیقه‌ای", enabled = speakerId == null) {
+                        else GhostButton(if (defended) "دفاعش تمام شد ✓" else "شروع دفاع ۱ دقیقه‌ای", enabled = !defended && speakerId == null) {
                             seconds = 60
                             speakerId = p.id
                         }
@@ -371,6 +375,39 @@ private fun IntroNightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Un
             }
         }
         GoldButton("طلوع صبح 🐓") { sounds.rooster(); onGame(Engine.endIntroNight(game)) }
+    }
+}
+
+@Composable
+private fun TieScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
+    var volunteerId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var noOne by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Banner(Scene.VOTE, "رأی‌ها مساوی شد", "یک داوطلب، یا یک نان از شهر")
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(game.players.filter { it.id in game.defendants }, key = { it.id }) { p ->
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(p.name)
+                        Spacer(Modifier.width(10.dp))
+                        Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.Black, fontSize = 18.sp)
+                        GhostButton("داوطلب خروج") { volunteerId = p.id }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        GoldButton("کسی داوطلب نیست (−۱ نان)") { noOne = true }
+    }
+    game.players.find { it.id == volunteerId }?.let { p ->
+        Confirm("${p.name} داوطلبانه از بازی بیرون می‌رود؟", { volunteerId = null }) {
+            sounds.play(Sfx.GAVEL)
+            onGame(Engine.resolveTie(game, p.id))
+        }
+    }
+    if (noOne) Confirm("کسی داوطلب نیست و یک نان از شهر کم می‌شود؟", { noOne = false }) {
+        sounds.play(Sfx.GAVEL)
+        onGame(Engine.resolveTie(game, null))
     }
 }
 

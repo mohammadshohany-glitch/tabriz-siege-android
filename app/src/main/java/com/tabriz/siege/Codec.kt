@@ -17,7 +17,8 @@ object Codec {
     fun encode(s: Settings): String = pack(
         mapOf(
             "names" to list(s.names), "court" to s.courtCount, "mir" to s.includeMirHashem,
-            "music" to s.nightMusic, "effects" to s.effects
+            "music" to s.nightMusic, "effects" to s.effects,
+            "musicVol" to s.musicVolume, "fxVol" to s.effectsVolume, "custom" to list(s.customSounds)
         )
     )
 
@@ -29,7 +30,10 @@ object Codec {
             courtCount = m["court"]?.toIntOrNull() ?: d.courtCount,
             includeMirHashem = m["mir"].toBoolean(),
             nightMusic = m["music"] ?: d.nightMusic,
-            effects = m["effects"]?.toBoolean() ?: true
+            effects = m["effects"]?.toBoolean() ?: true,
+            musicVolume = m["musicVol"]?.toIntOrNull() ?: d.musicVolume,
+            effectsVolume = m["fxVol"]?.toIntOrNull() ?: d.effectsVolume,
+            customSounds = unlist(m["custom"])
         )
     }
 
@@ -38,7 +42,7 @@ object Codec {
         return pack(
             mapOf(
                 "players" to list(g.players.map {
-                    list(listOf(it.id.toString(), it.name, it.role.name, it.alive.toString(), it.challenged.toString(), it.seenCard.toString()))
+                    list(listOf(it.id.toString(), it.name, it.role.name, it.alive.toString(), it.challenged.toString(), it.seenCard.toString(), it.spoke.toString()))
                 }),
                 "phase" to g.phase, "day" to g.day, "bread" to g.bread, "sab" to g.sabotageCount,
                 "penalty" to g.leadersPenaltyApplied, "winner" to g.winner, "winnerMsg" to g.winnerMessage,
@@ -65,7 +69,7 @@ object Codec {
         Game(
             players = unlist(m.getValue("players")).map {
                 val f = unlist(it)
-                Player(f[0].toInt(), f[1], Role.valueOf(f[2]), f[3].toBoolean(), f[4].toBoolean(), f[5].toBoolean())
+                Player(f[0].toInt(), f[1], Role.valueOf(f[2]), f[3].toBoolean(), f[4].toBoolean(), f[5].toBoolean(), f.getOrNull(6).toBoolean())
             },
             phase = GamePhase.valueOf(m.getValue("phase")),
             day = int("day")!!, bread = int("bread")!!, sabotageCount = int("sab")!!,
