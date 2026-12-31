@@ -5,10 +5,14 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 
 enum class Sfx(val res: Int) {
     TAP(R.raw.sfx_tap), FLIP(R.raw.sfx_flip), GAVEL(R.raw.sfx_gavel), NIGHT(R.raw.sfx_night),
-    DEATH(R.raw.sfx_death), VICTORY(R.raw.sfx_victory), TICK(R.raw.sfx_tick)
+    DEATH(R.raw.sfx_death), VICTORY(R.raw.sfx_victory), TICK(R.raw.sfx_tick),
+    COURT(R.raw.act_court), BAQER(R.raw.act_baqer), HAKIM(R.raw.act_hakim), INFORMANT(R.raw.act_informant),
+    SATTAR(R.raw.act_sattar), MIR(R.raw.act_mir), BASKERVILLE(R.raw.act_baskerville), SEQAT(R.raw.act_seqat)
 }
 
 class SoundBox(private val context: Context) {
@@ -31,6 +35,12 @@ class SoundBox(private val context: Context) {
 
     fun play(s: Sfx) {
         if (effects) ids[s]?.let { pool.play(it, effectsVolume, effectsVolume, 1, 0, 1f) }
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    fun playLater(s: Sfx, delayMs: Long) {
+        handler.postDelayed({ play(s) }, delayMs)
     }
 
     /** choice: default ، night2 ، night3 ، none یا URI فایل افزوده‌شده. */
@@ -85,6 +95,7 @@ class SoundBox(private val context: Context) {
     }
 
     fun release() {
+        handler.removeCallbacksAndMessages(null)
         stopNight()
         rooster?.release()
         rooster = null

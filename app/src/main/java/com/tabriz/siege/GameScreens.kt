@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -176,12 +177,14 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
             Spacer(Modifier.height(6.dp))
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (intro || !game.votedToday) item { NarratorLine(if (intro) Narration.INTRO_DAY else Narration.MORNING) }
             if (!intro && game.report.isNotEmpty()) item {
                 Panel(color = Parchment, accent = Gold) {
                     Text("خبر شهر (راوی بخواند)", color = Ink, fontWeight = FontWeight.Black)
                     game.report.forEach { Text("• $it", color = Ink) }
                 }
             }
+            if (!intro && !game.votedToday) item { NarratorLine(Narration.DAY) }
             if (!intro && game.voteText.isNotEmpty()) item {
                 Panel(accent = Turquoise) { Text(game.voteText) }
             }
@@ -248,12 +251,16 @@ private fun VotingScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) 
     Column(Modifier.fillMaxSize()) {
         Banner(
             Scene.VOTE, if (revote) "رأی‌گیری نهایی" else "رأی‌گیری روز ${game.day}",
-            "حد نصاب: $need از ${Engine.totalWeight(game)} رأی"
+            if (revote && Engine.candidates(game).size >= 2) "بیشترین رأی خارج می‌شود"
+            else "حد نصاب: $need از ${Engine.totalWeight(game)} رأی"
         )
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { NarratorLine(if (revote) Narration.REVOTE else Narration.VOTE) }
             items(Engine.candidates(game), key = { it.id }) { p ->
                 val votes = game.votes[p.id] ?: 0
-                val over = need > 0 && votes >= need
+                val over = if (revote && Engine.candidates(game).size >= 2)
+                    votes > 0 && votes == game.votes.values.maxOrNull()
+                else need > 0 && votes >= need
                 val fill by animateFloatAsState(
                     if (need > 0) (votes.toFloat() / need).coerceAtMost(1f) else 0f, label = "votes"
                 )
@@ -316,6 +323,7 @@ private fun DefenseScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit)
     Column(Modifier.fillMaxSize()) {
         Banner(Scene.VOTE, "دفاعیه", "هر متهم یک دقیقه فرصت دفاع دارد")
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { NarratorLine(Narration.DEFENSE) }
             items(game.players.filter { it.id in game.defendants }, key = { it.id }) { p ->
                 val speaking = speakerId == p.id
                 val defended = ",${p.id}," in done
@@ -361,6 +369,7 @@ private fun IntroNightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Un
     Column(Modifier.fillMaxSize()) {
         Banner(Scene.NIGHT, "شب معارفه", "درباری‌ها بیدار می‌شوند و یکدیگر را می‌شناسند (بدون عملیات)")
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { NarratorLine(Narration.INTRO_NIGHT) }
             items(game.players.filter { it.role.team == Team.COURT }) { p ->
                 Panel(accent = Crimson) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -385,6 +394,7 @@ private fun TieScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Banner(Scene.VOTE, "رأی‌ها مساوی شد", "یک داوطلب، یا یک نان از شهر")
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { NarratorLine(Narration.TIE) }
             items(game.players.filter { it.id in game.defendants }, key = { it.id }) { p ->
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -411,6 +421,33 @@ private fun TieScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     }
 }
 
+@Composable
+private fun NarratorLine(text: String) {
+    Panel(color = Parchment, accent = Blood) {
+        Text("راوی می‌گوید:", color = Blood, fontWeight = FontWeight.Black)
+        Text(text, color = Ink, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, lineHeight = 26.sp)
+    }
+}
+
+private fun playStepSound(game: Game, sounds: SoundBox) {
+    when (game.step) {
+        NightStep.COURT_AND_MIR -> {
+            val acted = game.night.courtAction != CourtAction.NONE
+            if (acted) sounds.play(Sfx.COURT)
+            if (game.players.any { it.alive && it.role == Role.MIR_HASHEM }) {
+                sounds.playLater(Sfx.MIR, if (acted) 3600L else 0L)
+            }
+        }
+        NightStep.SATTAR -> sounds.play(Sfx.SATTAR)
+        NightStep.BASKERVILLE -> sounds.play(Sfx.BASKERVILLE)
+        NightStep.HAKIM -> sounds.play(Sfx.HAKIM)
+        NightStep.SEQAT -> sounds.play(Sfx.SEQAT)
+        NightStep.INFORMANT -> sounds.play(Sfx.INFORMANT)
+        NightStep.BAQER -> sounds.play(Sfx.BAQER)
+        NightStep.RESOLVE -> Unit
+    }
+}
+
 private fun LazyGridScope.wide(content: @Composable () -> Unit) =
     item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
@@ -427,8 +464,8 @@ private fun LazyGridScope.pick(
             onClick = if (enabled(p)) ({ onPick(if (on) null else p.id) }) else null
         ) {
             Text(
-                p.name + if (enabled(p)) "" else " ✕",
-                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, maxLines = 1,
+                p.name + (if (enabled(p)) "" else " ✕") + "\n(" + p.role.title + ")",
+                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, maxLines = 2,
                 color = when {
                     on -> Ink
                     enabled(p) -> Parchment
@@ -459,6 +496,13 @@ private val stepRole = mapOf(
 private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     val n = game.night
     val alive = game.players.filter { it.alive }
+    var secretId by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    fun advance() {
+        playStepSound(game, sounds)
+        onGame(Engine.nextStep(game))
+    }
+
     fun set(night: NightChoice) = onGame(game.copy(night = night))
     val ready = when {
         game.step != NightStep.COURT_AND_MIR -> true
@@ -474,7 +518,11 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
             GridCells.Fixed(2), Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            wide { NarratorLine(Narration.night(game.step, alive.any { it.role == Role.MIR_HASHEM } && !game.mirUsed)) }
             stepRole[game.step]?.let { role ->
+                alive.find { it.role == role }?.let { holder ->
+                    wide { Text("${holder.name} — ${role.title}", color = Gold, fontWeight = FontWeight.Black) }
+                }
                 wide {
                     Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
                         CardArt(role, Modifier.width(96.dp))
@@ -577,11 +625,45 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                 }
             } else {
                 GoldButton("مرحله‌ی بعد", Modifier.weight(1f), enabled = ready) {
-                    sounds.play(Sfx.TAP)
-                    onGame(Engine.nextStep(game))
+                    val secret = when (game.step) {
+                        NightStep.BAQER -> n.baqerTarget
+                        NightStep.INFORMANT -> n.informantTarget
+                        else -> null
+                    }
+                    if (secret != null) {
+                        playStepSound(game, sounds)
+                        secretId = secret
+                    } else advance()
                 }
             }
         }
+    }
+    game.players.find { it.id == secretId }?.let { p ->
+        val informant = game.step == NightStep.INFORMANT
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(if (informant) "فقط به خبرچین نشان بده" else "فقط به باقرخان نشان بده") },
+            text = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(p.name, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                    if (informant) {
+                        Text(
+                            if (Engine.isRumor(p.role)) "بله، شایعه‌ها درباره‌اش راست است." else "نه، چیزی درباره‌اش شنیده نمی‌شود.",
+                            color = if (Engine.isRumor(p.role)) Crimson else Turquoise, fontSize = 18.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    } else {
+                        CardArt(p.role, Modifier.fillMaxWidth(0.8f))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    secretId = null
+                    onGame(Engine.nextStep(game))
+                }) { Text("دید؛ ادامه") }
+            }
+        )
     }
     // اطمینان از اینکه مرحله‌ی ذخیره‌شده هنوز معتبر است
     LaunchedEffect(game.step) { if (!Engine.isStepAvailable(game, game.step)) onGame(Engine.nextStep(game)) }

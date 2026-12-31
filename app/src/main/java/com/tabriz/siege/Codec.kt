@@ -45,7 +45,7 @@ object Codec {
                     list(listOf(it.id.toString(), it.name, it.role.name, it.alive.toString(), it.challenged.toString(), it.seenCard.toString(), it.spoke.toString()))
                 }),
                 "phase" to g.phase, "day" to g.day, "bread" to g.bread, "sab" to g.sabotageCount,
-                "penalty" to g.leadersPenaltyApplied, "winner" to g.winner, "winnerMsg" to g.winnerMessage,
+                "penalty" to g.leadersPenaltyApplied, "seqatBonus" to g.seqatBonusGiven, "rahimBonus" to g.rahimBonusGiven, "winner" to g.winner, "winnerMsg" to g.winnerMessage,
                 "report" to list(g.report), "voteText" to g.voteText, "voted" to g.votedToday,
                 "votes" to list(g.votes.map { "${it.key}:${it.value}" }),
                 "ayn" to g.aynImmuneUsed, "mirUsed" to g.mirUsed, "muted" to g.mutedId,
@@ -74,6 +74,7 @@ object Codec {
             phase = GamePhase.valueOf(m.getValue("phase")),
             day = int("day")!!, bread = int("bread")!!, sabotageCount = int("sab")!!,
             leadersPenaltyApplied = bool("penalty"),
+            seqatBonusGiven = bool("seqatBonus"), rahimBonusGiven = bool("rahimBonus"),
             winner = m["winner"]?.let { Team.valueOf(it) }, winnerMessage = m["winnerMsg"].orEmpty(),
             report = unlist(m["report"]), voteText = m["voteText"].orEmpty(), votedToday = bool("voted"),
             votes = unlist(m["votes"]).associate { it.substringBefore(':').toInt() to it.substringAfter(':').toInt() },

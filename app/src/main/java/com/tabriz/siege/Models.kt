@@ -124,6 +124,8 @@ data class Game(
     val bread: Int = 3,
     val sabotageCount: Int = 0,
     val leadersPenaltyApplied: Boolean = false,
+    val seqatBonusGiven: Boolean = false,
+    val rahimBonusGiven: Boolean = false,
     val winner: Team? = null,
     val winnerMessage: String = "",
     val report: List<String> = emptyList(),

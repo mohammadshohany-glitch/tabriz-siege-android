@@ -55,6 +55,15 @@ object Engine {
             val heir = s.players.find { it.id == s.heirId && it.alive }
             if (heir != null) logs.add("بنا به وصیتی که رسیده، از این پس رأی ${heir.name} دو برابر است.")
         }
+        fun out(role: Role) = s.players.any { it.role == role && !it.alive }
+        if (!s.seqatBonusGiven && out(Role.SEQAT_OL_ISLAM)) {
+            s = s.copy(bread = s.bread + 1, seqatBonusGiven = true)
+            logs.add("یک نان به ذخیره‌ی شهر اضافه شد.")
+        }
+        if (!s.rahimBonusGiven && out(Role.RAHIM_KHAN)) {
+            s = s.copy(bread = s.bread + 1, rahimBonusGiven = true)
+            logs.add("یک نان به ذخیره‌ی شهر اضافه شد.")
+        }
         val sattarDead = s.players.any { it.role == Role.SATTAR_KHAN && !it.alive }
         val baqerDead = s.players.any { it.role == Role.BAQER_KHAN && !it.alive }
         if (!s.leadersPenaltyApplied && sattarDead && baqerDead) {
@@ -113,7 +122,9 @@ object Engine {
      */
     fun finishVoting(g: Game): Game {
         val need = threshold(g)
-        val passed = candidates(g).map { it.id }.filter { need > 0 && (g.votes[it] ?: 0) >= need }
+        // با دو مدافع یا بیشتر، در رأی دوم حد نصاب لازم نیست
+        val open = isRevote(g) && candidates(g).size >= 2
+        val passed = candidates(g).map { it.id }.filter { open || (need > 0 && (g.votes[it] ?: 0) >= need) }
         val back = g.copy(phase = GamePhase.DAY, votedToday = true, votes = emptyMap(), defendants = emptyList())
         if (passed.isEmpty()) {
             return back.copy(voteText = "هیچ‌کس به حد نصاب ($need رأی) نرسید و کسی خارج نشد.")
@@ -121,8 +132,8 @@ object Engine {
         if (!isRevote(g)) {
             return g.copy(phase = GamePhase.DEFENSE, votes = emptyMap(), defendants = passed)
         }
-        val top = passed.maxOf { g.votes.getValue(it) }
-        val leaders = passed.filter { g.votes[it] == top }
+        val top = passed.maxOf { g.votes[it] ?: 0 }
+        val leaders = passed.filter { (g.votes[it] ?: 0) == top }
         if (leaders.size > 1) {
             return g.copy(phase = GamePhase.TIE, votes = emptyMap(), defendants = leaders)
         }
@@ -201,6 +212,28 @@ object Engine {
     fun isRumor(role: Role) =
         (role.team == Team.COURT && role != Role.AYN_AL_DAWLA) ||
             role == Role.BASKERVILLE || role == Role.SEQAT_OL_ISLAM
+
+    private fun morningReport(before: Game, after: Game, dead: Set<Int>): List<String> {
+        val lines = mutableListOf<String>()
+        after.players.filter { it.id in dead }.forEach { lines.add("دیشب ${it.name} به خاک افتاد.") }
+        val gained = listOf(
+            after.seqatBonusGiven && !before.seqatBonusGiven,
+            after.rahimBonusGiven && !before.rahimBonusGiven
+        ).count { it }
+        val lost = before.bread + gained - after.bread
+        if (lost > 0) lines.add("از انبار شهر $lost نان کم شد.")
+        if (gained > 0) lines.add("$gained نان به انبار شهر اضافه شد.")
+        after.players.find { it.id == after.mutedId && it.alive }?.let {
+            lines.add("تفرقه‌افکنی میرهاشم کار خودش را کرد؛ ${it.name} امروز حق رأی ندارد.")
+        }
+        if (after.willAnnounced && !before.willAnnounced) {
+            after.players.find { it.id == after.heirId && it.alive }?.let {
+                lines.add("بنا به وصیت باسکرویل، رأی ${it.name} از امروز دو برابر است.")
+            }
+        }
+        if (lines.isEmpty()) lines.add("شب به سلامت گذشت و خونی ریخته نشد.")
+        return lines
+    }
 
     fun resolveNight(g: Game): Game {
         val n = g.night
@@ -287,18 +320,12 @@ object Engine {
             hakimSelfUsed = s.hakimSelfUsed || (n.hakimTarget != null && n.hakimTarget == hakim?.id)
         )
 
-        g.players.find { it.id == n.informantTarget && it.alive }?.let {
-            if (isRumor(it.role)) {
-                logs.add("شایعه در بازار: «دیشب ${it.name} را در حال جابه‌جایی کیسه‌ای آرد دیده‌اند.»")
-            }
-        }
-
-        s = afterDeaths(s.kill(dead), logs)
-        if (logs.isEmpty()) logs.add("شب گذشته بدون تلفات به پایان رسید.")
+        s = afterDeaths(s.kill(dead), mutableListOf())
+        val report = morningReport(g, s, dead)
 
         return checkVictory(
             s.copy(
-                phase = GamePhase.DAY, day = s.day + 1, report = logs, voteText = "",
+                phase = GamePhase.DAY, day = s.day + 1, report = report, voteText = "",
                 votedToday = false, votes = emptyMap(), defendants = emptyList(), sattarProtected = false,
                 night = NightChoice(),
                 players = s.players.map { it.copy(challenged = false, spoke = false) }
