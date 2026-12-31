@@ -162,5 +162,6 @@ data class Settings(
     val effects: Boolean = true,
     val musicVolume: Int = 70,
     val effectsVolume: Int = 100,
-    val customSounds: List<String> = emptyList()
+    val customSounds: List<String> = emptyList(),
+    val bread: Int = 3
 )

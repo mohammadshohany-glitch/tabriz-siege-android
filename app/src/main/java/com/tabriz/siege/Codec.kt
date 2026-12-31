@@ -18,7 +18,7 @@ object Codec {
         mapOf(
             "names" to list(s.names), "court" to s.courtCount, "mir" to s.includeMirHashem,
             "music" to s.nightMusic, "effects" to s.effects,
-            "musicVol" to s.musicVolume, "fxVol" to s.effectsVolume, "custom" to list(s.customSounds)
+            "musicVol" to s.musicVolume, "fxVol" to s.effectsVolume, "custom" to list(s.customSounds), "bread" to s.bread
         )
     )
 
@@ -33,7 +33,8 @@ object Codec {
             effects = m["effects"]?.toBoolean() ?: true,
             musicVolume = m["musicVol"]?.toIntOrNull() ?: d.musicVolume,
             effectsVolume = m["fxVol"]?.toIntOrNull() ?: d.effectsVolume,
-            customSounds = unlist(m["custom"])
+            customSounds = unlist(m["custom"]),
+            bread = m["bread"]?.toIntOrNull() ?: d.bread
         )
     }
 

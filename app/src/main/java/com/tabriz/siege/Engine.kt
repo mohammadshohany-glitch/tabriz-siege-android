@@ -3,6 +3,7 @@ package com.tabriz.siege
 /** همه‌ی قوانین بازی؛ بدون وابستگی به اندروید تا قابل تست باشد. */
 object Engine {
     const val MIN_PLAYERS = 6
+    const val MAX_BREAD = 10
 
     private val courtNamed = listOf(Role.AYN_AL_DAWLA, Role.RAHIM_KHAN)
     private val cityNamed = listOf(
@@ -28,7 +29,10 @@ object Engine {
         val count = s.names.size
         val court = s.courtCount.coerceIn(minCourt(s.includeMirHashem), maxCourt(count, s.includeMirHashem))
         val roles = rolePool(count, court, s.includeMirHashem).shuffled(random)
-        return Game(players = s.names.mapIndexed { i, n -> Player(i + 1, n, roles[i]) })
+        return Game(
+            players = s.names.mapIndexed { i, n -> Player(i + 1, n, roles[i]) },
+            bread = s.bread.coerceIn(1, MAX_BREAD)
+        )
     }
 
     private fun Game.alive(role: Role) = players.find { it.role == role && it.alive }
@@ -170,12 +174,29 @@ object Engine {
     fun endIntroNight(g: Game) = g.copy(
         phase = GamePhase.DAY, day = 1, votedToday = false,
         players = g.players.map { it.copy(spoke = false, challenged = false) },
-        report = listOf("اولین صبحِ پس از معارفه آغاز شد.")
+        report = listOf("اولین صبحِ پس از معارفه است.", breadLine(g.bread))
     )
 
     // ---------- شب ----------
 
-    fun isStepAvailable(g: Game, step: NightStep): Boolean = when (step) {
+    fun breadLine(bread: Int) = "در انبار تبریز $bread نان مانده است."
+
+    /** هر نقشی که در این بازی بوده، حتی اگر بیرون رفته باشد، بیدار می‌شود تا چیزی لو نرود. */
+    fun isStepAvailable(g: Game, step: NightStep): Boolean {
+        val role = when (step) {
+            NightStep.COURT_AND_MIR, NightStep.RESOLVE -> return true
+            NightStep.SATTAR -> Role.SATTAR_KHAN
+            NightStep.BASKERVILLE -> Role.BASKERVILLE
+            NightStep.HAKIM -> Role.HAKIM
+            NightStep.SEQAT -> Role.SEQAT_OL_ISLAM
+            NightStep.INFORMANT -> Role.BAZAAR_INFORMANT
+            NightStep.BAQER -> Role.BAQER_KHAN
+        }
+        return g.players.any { it.role == role }
+    }
+
+    /** آیا صاحب این مرحله امشب واقعاً می‌تواند کاری بکند؟ */
+    fun canAct(g: Game, step: NightStep): Boolean = when (step) {
         NightStep.COURT_AND_MIR -> g.players.any { it.alive && it.role.team == Team.COURT }
         NightStep.SATTAR -> g.alive(Role.SATTAR_KHAN) != null && !g.whiteFlagUsed && !g.sattarSabotageUsed
         NightStep.BASKERVILLE -> g.alive(Role.BASKERVILLE) != null
@@ -232,6 +253,7 @@ object Engine {
             }
         }
         if (lines.isEmpty()) lines.add("شب به سلامت گذشت و خونی ریخته نشد.")
+        lines.add(breadLine(after.bread))
         return lines
     }
 
@@ -297,9 +319,11 @@ object Engine {
             CourtAction.NONE -> if (wantsSacrifice) sacrifice()
         }
 
-        if (n.mirTarget != null && !g.mirUsed) s = s.copy(mirUsed = true, mutedId = n.mirTarget)
+        if (n.mirTarget != null && !g.mirUsed && g.players.none { it.id == n.mirTarget && it.role == Role.MIR_HASHEM }) s = s.copy(mirUsed = true, mutedId = n.mirTarget)
 
-        if (n.baqerTarget != null && !g.baqerShotUsed) {
+        if (n.baqerTarget != null && !g.baqerShotUsed &&
+            g.players.none { it.id == n.baqerTarget && it.role == Role.BAQER_KHAN }
+        ) {
             s = s.copy(baqerShotUsed = true)
             val t = g.players.find { it.id == n.baqerTarget && it.alive }
             if (t != null && t.id !in dead) {

@@ -33,11 +33,19 @@ class SoundBox(private val context: Context) {
             music?.setVolume(value, value)
         }
 
-    fun play(s: Sfx) {
-        if (effects) ids[s]?.let { pool.play(it, effectsVolume, effectsVolume, 1, 0, 1f) }
-    }
-
     private val handler = Handler(Looper.getMainLooper())
+    private val restoreMusic = Runnable { music?.setVolume(musicVolume, musicVolume) }
+
+    fun play(s: Sfx) {
+        if (!effects) return
+        // هنگام صدای عملیات، موزیک شب آرام می‌شود تا صدا شنیده شود
+        if (s >= Sfx.COURT) {
+            music?.setVolume(musicVolume * 0.15f, musicVolume * 0.15f)
+            handler.removeCallbacks(restoreMusic)
+            handler.postDelayed(restoreMusic, 4000)
+        }
+        ids[s]?.let { pool.play(it, effectsVolume, effectsVolume, 1, 0, 1f) }
+    }
 
     fun playLater(s: Sfx, delayMs: Long) {
         handler.postDelayed({ play(s) }, delayMs)

@@ -133,6 +133,7 @@ fun SetupScreen(settings: Settings, hasRunningGame: Boolean, onChange: (Settings
                     Text("$count بازیکن  •  دربار $court  •  مشروطه ${maxOf(0, count - court)}", color = Gold, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Stepper("تعداد درباری‌ها", court, Engine.minCourt(mir), maxCourt) { onChange(settings.copy(courtCount = it)) }
+                    Stepper("نان شهر در شروع بازی", settings.bread, 1, Engine.MAX_BREAD) { onChange(settings.copy(bread = it)) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("حضور میرهاشم", Modifier.weight(1f))
                         Switch(mir, onCheckedChange = {

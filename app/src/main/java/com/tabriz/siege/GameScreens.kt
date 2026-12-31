@@ -1,6 +1,14 @@
 package com.tabriz.siege
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.geometry.Offset
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -434,7 +442,7 @@ private fun playStepSound(game: Game, sounds: SoundBox) {
         NightStep.COURT_AND_MIR -> {
             val acted = game.night.courtAction != CourtAction.NONE
             if (acted) sounds.play(Sfx.COURT)
-            if (game.players.any { it.alive && it.role == Role.MIR_HASHEM }) {
+            if (game.players.any { it.role == Role.MIR_HASHEM }) {
                 sounds.playLater(Sfx.MIR, if (acted) 3600L else 0L)
             }
         }
@@ -497,9 +505,19 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     val n = game.night
     val alive = game.players.filter { it.alive }
     var secretId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var shooting by remember { mutableStateOf(false) }
+    val shot = remember { Animatable(0f) }
+    LaunchedEffect(shooting) {
+        if (shooting) {
+            shot.snapTo(0f)
+            shot.animateTo(SHOT_SECONDS, tween((SHOT_SECONDS * 1000).toInt(), easing = LinearEasing))
+            shooting = false
+        }
+    }
 
     fun advance() {
         playStepSound(game, sounds)
+        if (game.step == NightStep.COURT_AND_MIR && n.courtAction != CourtAction.NONE) shooting = true
         onGame(Engine.nextStep(game))
     }
 
@@ -511,16 +529,18 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
         else -> true
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().graphicsLayer { translationX = if (shooting) shake(shot.value) * density else 0f }) {
         Banner(Scene.NIGHT, game.step.title, "شبِ پس از روز ${game.day}")
         StepDots(game)
         LazyVerticalGrid(
             GridCells.Fixed(2), Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            wide { NarratorLine(Narration.night(game.step, alive.any { it.role == Role.MIR_HASHEM } && !game.mirUsed)) }
+            wide { NarratorLine(Narration.night(game.step, game.players.any { it.role == Role.MIR_HASHEM })) }
+            val active = Engine.canAct(game, game.step)
             stepRole[game.step]?.let { role ->
-                alive.find { it.role == role }?.let { holder ->
+                if (active) alive.find { it.role == role }?.let { holder ->
                     wide { Text("${holder.name} — ${role.title}", color = Gold, fontWeight = FontWeight.Black) }
                 }
                 wide {
@@ -531,7 +551,26 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                     }
                 }
             }
-            when (game.step) {
+            if (game.step == NightStep.COURT_AND_MIR) wide {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                    alive.filter { it.role.team == Team.COURT }.forEach { p ->
+                        Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            CardArt(p.role, Modifier.fillMaxWidth())
+                            Text(p.name, fontWeight = FontWeight.Black, maxLines = 1)
+                            Text(p.role.title, color = Crimson, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            if (!active && game.step != NightStep.RESOLVE) wide {
+                Panel {
+                    Text(
+                        "این نقش بیرون رفته یا توانش تمام شده. جمله را بخوان، کمی صبر کن و «مرحله‌ی بعد» را بزن.",
+                        color = Gold, textAlign = TextAlign.Center
+                    )
+                }
+            }
+            if (active || game.step == NightStep.RESOLVE) when (game.step) {
                 NightStep.COURT_AND_MIR -> {
                     wide {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -575,7 +614,7 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                     }
                     if (alive.any { it.role == Role.MIR_HASHEM } && !game.mirUsed) {
                         wide { Text("میرهاشم: محرومیت از رأی فردا (اختیاری)", color = Gold, fontWeight = FontWeight.Bold) }
-                        pick(alive, n.mirTarget) { set(n.copy(mirTarget = it)) }
+                        pick(alive.filter { it.role != Role.MIR_HASHEM }, n.mirTarget) { set(n.copy(mirTarget = it)) }
                     }
                 }
                 NightStep.SATTAR -> wide {
@@ -597,7 +636,7 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                 }
                 NightStep.INFORMANT -> {
                     wide { Text("استعلام", color = Gold, fontWeight = FontWeight.Bold) }
-                    pick(alive, n.informantTarget) { set(n.copy(informantTarget = it)) }
+                    pick(alive.filter { it.role != Role.BAZAAR_INFORMANT }, n.informantTarget) { set(n.copy(informantTarget = it)) }
                 }
                 NightStep.BAQER -> {
                     if (!game.baqerShieldUsed) wide {
@@ -605,7 +644,7 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                     }
                     if (!game.baqerShotUsed) {
                         wide { Text("شلیک (اختیاری)", color = Crimson, fontWeight = FontWeight.Bold) }
-                        pick(alive, n.baqerTarget) { set(n.copy(baqerTarget = it)) }
+                        pick(alive.filter { it.role != Role.BAQER_KHAN }, n.baqerTarget) { set(n.copy(baqerTarget = it)) }
                     }
                 }
                 NightStep.RESOLVE -> wide {
@@ -625,7 +664,7 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                 }
             } else {
                 GoldButton("مرحله‌ی بعد", Modifier.weight(1f), enabled = ready) {
-                    val secret = when (game.step) {
+                    val secret = if (!Engine.canAct(game, game.step)) null else when (game.step) {
                         NightStep.BAQER -> n.baqerTarget
                         NightStep.INFORMANT -> n.informantTarget
                         else -> null
@@ -637,6 +676,8 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                 }
             }
         }
+    }
+    if (shooting) GunshotOverlay { shot.value }
     }
     game.players.find { it.id == secretId }?.let { p ->
         val informant = game.step == NightStep.INFORMANT
@@ -667,6 +708,46 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     }
     // اطمینان از اینکه مرحله‌ی ذخیره‌شده هنوز معتبر است
     LaunchedEffect(game.step) { if (!Engine.isStepAvailable(game, game.step)) onGame(Engine.nextStep(game)) }
+}
+
+private const val SHOT_SECONDS = 2.2f
+
+/** لحظه‌ی هر گلوله (هماهنگ با صدا) و جای آن روی صفحه. */
+private val bullets = listOf(
+    Triple(0f, 0.30f, 0.28f), Triple(0.3f, 0.72f, 0.46f), Triple(0.55f, 0.40f, 0.68f)
+)
+
+private fun shake(t: Float): Float {
+    val last = bullets.lastOrNull { t >= it.first }?.first ?: return 0f
+    val k = 1f - (t - last) / 0.25f
+    return if (k > 0f) sin(t * 90f) * 14f * k else 0f
+}
+
+@Composable
+private fun GunshotOverlay(time: () -> Float) {
+    Canvas(Modifier.fillMaxSize()) {
+        val t = time()
+        val fade = ((SHOT_SECONDS - t) / 0.5f).coerceIn(0f, 1f)
+        bullets.forEachIndexed { i, (at, fx, fy) ->
+            if (t < at) return@forEachIndexed
+            val flash = (1f - (t - at) / 0.2f).coerceIn(0f, 1f)
+            if (flash > 0f) drawRect(Color(0xFFD32F1E), alpha = 0.55f * flash)
+            val c = Offset(size.width * fx, size.height * fy)
+            val r = 18.dp.toPx()
+            val rnd = kotlin.random.Random(i + 5)
+            repeat(11) { k ->
+                val a = k * 0.571f + rnd.nextFloat() * 0.3f
+                val len = r * (2f + rnd.nextFloat() * 3f)
+                drawLine(
+                    Color(0xFFF3E6C4), c, c + Offset(cos(a) * len, sin(a) * len),
+                    strokeWidth = 2.dp.toPx(), alpha = fade
+                )
+            }
+            drawCircle(Color(0xFFE08A1E), r * 1.3f, c, alpha = fade)
+            drawCircle(Color(0xFF0B0806), r, c, alpha = fade)
+            if (flash > 0f) drawCircle(Color.White, r * 3f * flash, c, alpha = flash)
+        }
+    }
 }
 
 @Composable
