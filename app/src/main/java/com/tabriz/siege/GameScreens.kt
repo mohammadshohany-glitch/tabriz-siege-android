@@ -138,6 +138,7 @@ private fun CardDialog(p: Player, sounds: SoundBox, onCancel: () -> Unit, onClos
 @Composable
 private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     val intro = game.phase == GamePhase.INTRO_DAY
+    val attempt = rememberFlagGuard(game, onGame)
     var showRoles by rememberSaveable { mutableStateOf(false) }
     var expelId by rememberSaveable { mutableStateOf<Int?>(null) }
     var speakerId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -180,14 +181,15 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
             Spacer(Modifier.height(6.dp))
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (intro || !game.votedToday) item { NarratorLine(if (intro) Narration.INTRO_DAY else Narration.MORNING) }
-            if (!intro && game.report.isNotEmpty()) item {
-                Panel(color = Parchment, accent = Gold) {
-                    Text("خبر شهر (راوی بخواند)", color = Ink, fontWeight = FontWeight.Black)
+            if (intro) item { NarratorLine(Narration.INTRO_DAY) }
+            if (!intro && !game.votedToday) item {
+                Panel(color = Parchment, accent = Blood) {
+                    Text("خبرنامه (راوی بخواند)", color = Blood, fontWeight = FontWeight.Black)
+                    Text(Narration.MORNING, color = Ink, fontWeight = FontWeight.Bold)
                     game.report.forEach { Text("• $it", color = Ink) }
+                    Text(Narration.DAY, color = Ink, fontStyle = FontStyle.Italic)
                 }
             }
-            if (!intro && !game.votedToday) item { NarratorLine(Narration.DAY) }
             if (!intro && game.voteText.isNotEmpty()) item {
                 Panel(accent = Turquoise) { Text(game.voteText) }
             }
@@ -221,9 +223,6 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                             speak(p.id, 30)
                             onGame(game.copy(players = game.players.map { if (it.id == p.id) it.copy(challenged = true) else it }))
                         }
-                        if (!intro && showRoles && p.role == Role.SATTAR_KHAN && !game.whiteFlagUsed && !game.sattarSabotageUsed) {
-                            GhostButton("پرچم سفید") { onGame(Engine.useWhiteFlag(game)) }
-                        }
                     }
                 }
             }
@@ -241,7 +240,7 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     game.players.find { it.id == expelId }?.let { p ->
         Confirm("${p.name} از بازی خارج شود؟", { expelId = null }) {
             sounds.play(Sfx.GAVEL)
-            onGame(Engine.expel(game, p.id))
+            attempt { Engine.expel(it, p.id) }
         }
     }
     LaunchedEffect(game.phase) { if (game.phase == GamePhase.DAY && game.votedToday) speakerId = null }
@@ -249,6 +248,7 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
 
 @Composable
 private fun VotingScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
+    val attempt = rememberFlagGuard(game, onGame)
     val need = Engine.threshold(game)
     val revote = Engine.isRevote(game)
     Column(Modifier.fillMaxSize()) {
@@ -294,7 +294,7 @@ private fun VotingScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) 
         Spacer(Modifier.height(8.dp))
         GoldButton(if (revote) "ثبت رأی نهایی" else "ثبت رأی اول") {
             sounds.play(Sfx.GAVEL)
-            onGame(Engine.finishVoting(game))
+            attempt { Engine.finishVoting(it) }
         }
     }
 }
@@ -424,6 +424,39 @@ private fun TieScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     }
 }
 
+/**
+ * اجرای اتفاقی که ممکن است ستارخان را بیرون ببرد: اگر پرچم سفید دارد، اول از راوی پرسیده می‌شود.
+ */
+@Composable
+private fun rememberFlagGuard(
+    game: Game,
+    onGame: (Game?) -> Unit,
+    onDone: (Game, Game) -> Unit = { _, _ -> }
+): ((Game) -> Game) -> Unit {
+    var pending by remember { mutableStateOf<((Game) -> Game)?>(null) }
+    fun commit(result: Game) {
+        onDone(game, result)
+        onGame(result)
+    }
+    pending?.let { action ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("ستارخان در خطر است") },
+            text = { Text("${Engine.sattar(game)?.name} هنوز پرچم سفید دارد. کشته شود، یا هویتش فاش شود و بماند؟") },
+            confirmButton = {
+                TextButton(onClick = { pending = null; commit(action(Engine.useWhiteFlag(game))) }) { Text("پرچم سفید") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null; commit(action(game)) }) { Text("قتل", color = Crimson) }
+            }
+        )
+    }
+    return { action ->
+        val result = action(game)
+        if (Engine.flagCanSave(game, result)) pending = action else commit(result)
+    }
+}
+
 @Composable
 private fun NarratorLine(text: String) {
     Panel(color = Parchment, accent = Blood) {
@@ -509,6 +542,10 @@ private val stepRole = mapOf(
 private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
     val n = game.night
     val alive = game.players.filter { it.alive }
+    val attempt = rememberFlagGuard(game, onGame) { before, next ->
+        sounds.rooster()
+        if (next.players.count { it.alive } < before.players.count { it.alive }) sounds.play(Sfx.DEATH)
+    }
     var secretId by rememberSaveable { mutableStateOf<Int?>(null) }
     var fx by remember { mutableStateOf<Fx?>(null) }
     val clock = remember { Animatable(0f) }
@@ -674,10 +711,9 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
             GhostButton("قبلی", enabled = Engine.previousStep(game).step != game.step) { onGame(Engine.previousStep(game)) }
             if (game.step == NightStep.RESOLVE) {
                 GoldButton("طلوع صبح 🐓", Modifier.weight(1f)) {
-                    val next = Engine.resolveNight(game)
-                    sounds.rooster()
-                    if (next.players.count { it.alive } < alive.size) sounds.play(Sfx.DEATH)
-                    onGame(next)
+                    attempt {
+                        Engine.resolveNight(it)
+                    }
                 }
             } else {
                 GoldButton("مرحله‌ی بعد", Modifier.weight(1f), enabled = ready && fx == null) { advance() }
@@ -736,6 +772,12 @@ private fun GameOverScreen(game: Game, onNewGame: () -> Unit) {
                         Text(p.role.title + if (p.alive) "" else " (خارج‌شده)", color = teamColor(p.role.team))
                     }
                 }
+            }
+        }
+        if (game.history.isNotEmpty()) item {
+            Panel(color = Parchment, accent = Blood) {
+                Text("تاریخ‌نامه‌ی محاصره", color = Blood, style = MaterialTheme.typography.titleLarge)
+                game.history.forEach { Text("• $it", color = Ink, modifier = Modifier.padding(vertical = 3.dp)) }
             }
         }
         item { GoldButton("بازی جدید", onClick = onNewGame) }

@@ -83,6 +83,7 @@ object Engine {
 
     private fun eliminate(g: Game, id: Int, logs: MutableList<String>): Game {
         val p = g.players.find { it.id == id && it.alive } ?: return g
+        if (p.role == Role.SATTAR_KHAN && g.sattarProtected) return g.copy(sattarProtected = false)
         val s = afterDeaths(g.kill(setOf(id)), logs)
         return s.copy(
             bread = g.bread, held = g.held + (s.bread - g.bread),
@@ -94,8 +95,19 @@ object Engine {
     fun expel(g: Game, id: Int): Game {
         val p = g.players.find { it.id == id && it.alive } ?: return g
         val s = eliminate(g, id, mutableListOf())
-        return checkVictory(s.copy(voteText = "${p.name} از بازی خارج شد."))
+        val text = if (s.players.first { it.id == id }.alive) flagLine(p.name) else "${p.name} از بازی خارج شد."
+        return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"))
     }
+
+    fun sattar(g: Game) = g.players.find { it.role == Role.SATTAR_KHAN }
+
+    /** آیا این اتفاق ستارخان را بیرون می‌برد در حالی که هنوز پرچم سفید دارد؟ */
+    fun flagCanSave(before: Game, after: Game): Boolean =
+        sattar(before)?.alive == true && sattar(after)?.alive == false &&
+            !before.whiteFlagUsed && !before.sattarSabotageUsed &&
+            !(before.phase == GamePhase.NIGHT && before.night.sattarAct)
+
+    private fun flagLine(name: String) = "$name ستارخان است؛ پرچم سفید برافراشت و در شهر ماند."
 
     fun useWhiteFlag(g: Game): Game =
         if (g.alive(Role.SATTAR_KHAN) == null || g.whiteFlagUsed || g.sattarSabotageUsed) g
@@ -152,9 +164,9 @@ object Engine {
         val out = g.players.first { it.id == leaders[0] }
         val logs = mutableListOf<String>()
         val s = eliminate(back, out.id, logs)
-        return checkVictory(
-            s.copy(voteText = "${out.name} با $top رأی از شهر اخراج شد.")
-        )
+        val text = if (s.players.first { it.id == out.id }.alive) flagLine(out.name)
+        else "${out.name} با $top رأی از شهر اخراج شد."
+        return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"))
     }
 
     /** تساوی: یا یکی داوطلبانه خارج می‌شود، یا شهر یک نان از دست می‌دهد. */
@@ -172,9 +184,8 @@ object Engine {
         }
         val logs = mutableListOf<String>()
         val s = eliminate(back, volunteer.id, logs)
-        return checkVictory(
-            s.copy(voteText = "${volunteer.name} داوطلبانه از شهر بیرون رفت.")
-        )
+        val text = "${volunteer.name} داوطلبانه از شهر بیرون رفت."
+        return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"))
     }
 
     fun startIntroNight(g: Game) = g.copy(phase = GamePhase.INTRO_NIGHT)
@@ -182,7 +193,7 @@ object Engine {
     fun endIntroNight(g: Game) = g.copy(
         phase = GamePhase.DAY, day = 1, votedToday = false,
         players = g.players.map { it.copy(spoke = false, challenged = false) },
-        report = listOf("اولین صبحِ پس از معارفه است.", breadLine(g.bread))
+        report = listOf("معارفه تمام شد.", breadLine(g.bread))
     )
 
     // ---------- شب ----------
@@ -243,15 +254,14 @@ object Engine {
             role == Role.BASKERVILLE || role == Role.SEQAT_OL_ISLAM
 
     private fun morningReport(before: Game, after: Game, dead: Set<Int>, bread: Int): List<String> {
+        val n = before.night
         val lines = mutableListOf<String>()
         after.players.filter { it.id in dead }.forEach { lines.add("دیشب ${it.name} به خاک افتاد.") }
-        val gained = listOf(
-            after.seqatBonusGiven && !before.seqatBonusGiven,
-            after.rahimBonusGiven && !before.rahimBonusGiven
-        ).count { it }
-        val lost = before.bread + gained - after.bread
-        if (lost > 0) lines.add("از انبار شهر $lost نان کم شد.")
-        if (gained > 0) lines.add("$gained نان به انبار شهر اضافه شد.")
+        if (before.sattarProtected) {
+            sattar(before)?.let { lines.add("دیشب به جان ${it.name} سوءقصد شد. " + flagLine(it.name)) }
+        }
+        if (lines.isEmpty()) lines.add("شب بی‌خون گذشت.")
+        rumorTarget(before)?.let { if (isRumor(it.role)) lines.add("${it.name} دیشب در بازار با کیسه‌ی آرد دیده شد.") }
         after.players.find { it.id == after.mutedId && it.alive }?.let {
             lines.add("تفرقه‌افکنی میرهاشم کار خودش را کرد؛ ${it.name} امروز حق رأی ندارد.")
         }
@@ -260,12 +270,44 @@ object Engine {
                 lines.add("بنا به وصیت باسکرویل، رأی ${it.name} از امروز دو برابر است.")
             }
         }
-        if (lines.isEmpty()) lines.add("شب به سلامت گذشت و خونی ریخته نشد.")
-        // خبرهای خروج‌های دیروز
-        if (before.held > 0) lines.add("با خروج دیروز، ${before.held} نان به انبار شهر اضافه شد.")
-        if (before.held < 0) lines.add("با خروج دیروز، ${-before.held} نان از انبار شهر کم شد.")
-        lines.add(breadLine(bread))
+        val change = bread - before.bread
+        lines.add(
+            breadLine(bread) + when {
+                change > 0 -> " ($change نان بیشتر از دیروز)"
+                change < 0 -> " (${-change} نان کمتر از دیروز)"
+                else -> ""
+            }
+        )
         return lines
+    }
+
+    /** کسی که خبرچین امشب واقعاً استعلامش کرده است. */
+    private fun rumorTarget(g: Game): Player? =
+        if (g.alive(Role.BAZAAR_INFORMANT) == null) null
+        else g.players.find { it.id == g.night.informantTarget && it.role != Role.BAZAAR_INFORMANT }
+
+    private fun nightRecord(g: Game, dead: Set<Int>): String {
+        val n = g.night
+        fun name(id: Int?) = g.players.find { it.id == id }?.name
+        val court = when (n.courtAction) {
+            CourtAction.KILL -> "دربار قصد جان ${name(n.courtTarget)} کرد"
+            CourtAction.SABOTAGE -> "دربار خرابکاری کرد"
+            CourtAction.SIXTH_SENSE -> "دربار حدس زد ${name(n.courtTarget)} ${n.guessedRole?.title} است"
+            CourtAction.NONE -> "دربار دست نگه داشت"
+        }
+        val parts = listOfNotNull(
+            court,
+            name(n.mirTarget)?.let { "میرهاشم رأی $it را گرفت" },
+            if (n.sattarAct) "ستارخان راه خرابکاران را بست" else null,
+            if (n.baskervilleSacrifice) "باسکرویل جان فدا کرد" else null,
+            name(n.hakimTarget)?.let { "حکیم بر بالین $it رفت" },
+            if (n.seqatAct) "ثقةالاسلام پادرمیانی کرد" else null,
+            rumorTarget(g)?.let { "خبرچین ${it.name} را پایید (${if (isRumor(it.role)) "مثبت" else "منفی"})" },
+            name(n.baqerTarget)?.let { "باقرخان به $it شلیک کرد" },
+            g.players.filter { it.id in dead }.takeIf { it.isNotEmpty() }
+                ?.let { list -> "کشته: " + list.joinToString(" و ") { "${it.name} (${it.role.title})" } }
+        )
+        return "شب ${g.day}: " + parts.joinToString("، ") + "."
     }
 
     fun resolveNight(g: Game): Game {
@@ -322,7 +364,9 @@ object Engine {
                 if (wantsSacrifice) sacrifice()
                 if (n.sattarAct) s = s.copy(sattarSabotageUsed = true)
                 val t = g.players.find { it.id == n.courtTarget && it.alive }
-                if (t != null && t.role == n.guessedRole && t.id !in dead) {
+                if (t != null && t.role == n.guessedRole && t.id !in dead &&
+                    !(t.role == Role.SATTAR_KHAN && g.sattarProtected)
+                ) {
                     dead.add(t.id)
                     logs.add("${t.name} دیشب کشته شد.")
                 }
@@ -337,7 +381,7 @@ object Engine {
         ) {
             s = s.copy(baqerShotUsed = true)
             val t = g.players.find { it.id == n.baqerTarget && it.alive }
-            if (t != null && t.id !in dead) {
+            if (t != null && t.id !in dead && !(t.role == Role.SATTAR_KHAN && g.sattarProtected)) {
                 if (t.role == Role.AYN_AL_DAWLA && !g.aynImmuneUsed) {
                     s = s.copy(aynImmuneUsed = true)
                 } else {
@@ -364,7 +408,7 @@ object Engine {
             s.copy(
                 phase = GamePhase.DAY, day = s.day + 1, report = report, voteText = "",
                 votedToday = false, votes = emptyMap(), defendants = emptyList(), sattarProtected = false,
-                night = NightChoice(),
+                night = NightChoice(), history = s.history + nightRecord(g, dead),
                 players = s.players.map { it.copy(challenged = false, spoke = false) }
             )
         )

@@ -54,7 +54,7 @@ object Codec {
                 "heir" to g.heirId, "will" to g.willAnnounced, "sacrifice" to g.sacrificeUsed,
                 "hakimLast" to g.hakimLastTarget, "hakimSelf" to g.hakimSelfUsed, "seqat" to g.seqatUsed,
                 "shot" to g.baqerShotUsed, "shield" to g.baqerShieldUsed, "step" to g.step, "defendants" to list(g.defendants.map { it.toString() }),
-                "nAction" to n.courtAction, "nSab" to n.sabotageType, "nTarget" to n.courtTarget,
+                "history" to list(g.history), "nAction" to n.courtAction, "nSab" to n.sabotageType, "nTarget" to n.courtTarget,
                 "nGuess" to n.guessedRole, "nMir" to n.mirTarget, "nSattar" to n.sattarAct,
                 "nSacrifice" to n.baskervilleSacrifice, "nHakim" to n.hakimTarget, "nSeqat" to n.seqatAct,
                 "nInformant" to n.informantTarget, "nBaqer" to n.baqerTarget, "nShield" to n.baqerShield
@@ -85,6 +85,7 @@ object Codec {
             hakimLastTarget = int("hakimLast"), hakimSelfUsed = bool("hakimSelf"), seqatUsed = bool("seqat"),
             baqerShotUsed = bool("shot"), baqerShieldUsed = bool("shield"),
             defendants = unlist(m["defendants"]).map { it.toInt() },
+            history = unlist(m["history"]),
             step = NightStep.valueOf(m.getValue("step")),
             night = NightChoice(
                 courtAction = CourtAction.valueOf(m.getValue("nAction")),

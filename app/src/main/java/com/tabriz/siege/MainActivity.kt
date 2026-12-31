@@ -63,7 +63,25 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
 
     // هر تغییر بلافاصله ذخیره می‌شود تا با چرخیدن یا بستن برنامه چیزی نپرد
     val setSettings: (Settings) -> Unit = { settings = it; store.saveSettings(it) }
-    val setGame: (Game?) -> Unit = { game = it; store.saveGame(it) }
+    var past by remember { mutableStateOf(store.loadPast()) }
+    val setGame: (Game?) -> Unit = { next ->
+        val old = game
+        past = if (next == null || old == null || next.phase == GamePhase.ROLE_REVEAL && old.players.map { it.role } != next.players.map { it.role }) {
+            emptyList()
+        } else if (old != next) (past + old).takeLast(30) else past
+        store.savePast(past)
+        game = next
+        store.saveGame(next)
+    }
+    val undo = {
+        past.lastOrNull()?.let {
+            game = it
+            past = past.dropLast(1)
+            store.saveGame(it)
+            store.savePast(past)
+        }
+        Unit
+    }
     sounds.effects = settings.effects
     sounds.effectsVolume = settings.effectsVolume / 100f
     sounds.musicVolume = settings.musicVolume / 100f
@@ -120,6 +138,9 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                }
+                if (screen == Screen.GAME && past.isNotEmpty()) {
+                    TextButton(onClick = undo) { Text("↶ برگشت", color = Gold) }
                 }
                 if (screen != Screen.GUIDE) {
                     IconButton(onClick = openGuide) { Icon(Icons.Default.Info, "راهنما", tint = Gold) }
