@@ -1,5 +1,24 @@
 package com.tabriz.siege
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
+import kotlin.math.sin
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -80,11 +99,56 @@ fun TileBackground(night: Boolean, content: @Composable BoxScope.() -> Unit) {
             painter = painterResource(if (night) R.drawable.bg_night else R.drawable.bg_day),
             contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
         )
+        Lighting(night)
         content()
     }
 }
 
+/** نور صحنه: چراغ لرزان در شب، آفتاب مایل در روز، و تاریکی لبه‌ها. */
+@Composable
+private fun Lighting(night: Boolean) {
+    val flicker by rememberInfiniteTransition(label = "lamp").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "flicker"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val lamp = Offset(size.width * 0.5f, size.height * 0.08f)
+        if (night) {
+            val glow = 0.16f + 0.05f * sin(flicker * 17f) + 0.04f * flicker
+            drawRect(Brush.radialGradient(listOf(Color(0xFFFFA63D).copy(alpha = glow), Color.Transparent), lamp, size.width * 0.95f))
+        } else {
+            drawRect(
+                Brush.linearGradient(
+                    0f to Color(0x40FFE9B0), 0.35f to Color.Transparent,
+                    0.5f to Color(0x14FFE9B0), 0.65f to Color.Transparent,
+                    start = Offset.Zero, end = Offset(size.width, size.height * 0.8f)
+                )
+            )
+        }
+        drawRect(
+            Brush.radialGradient(
+                0.55f to Color.Transparent, 1f to Color(0xB0000000),
+                center = center, radius = size.height * 0.68f
+            )
+        )
+    }
+}
+
 private val frameShape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp)
+
+/** سایه‌ی سخت چاپی پشت هر قطعه. */
+private fun Modifier.hardShadow(shape: Shape, depth: Dp) = drawBehind {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    translate(depth.toPx(), depth.toPx()) { drawOutline(outline, Color(0x99000000)) }
+}
+
+private fun lit(color: Color) = Brush.verticalGradient(
+    listOf(lerp(color, Color.White, 0.1f), color, lerp(color, Color.Black, 0.2f))
+)
+
+/** لبه‌ی برجسته: روشن از بالا-چپ، تاریک در پایین-راست. */
+private fun bevel(accent: Color) = Brush.linearGradient(
+    listOf(lerp(accent, Color.White, 0.55f), accent, lerp(accent, Color.Black, 0.5f))
+)
 
 @Composable
 fun Panel(
@@ -97,9 +161,10 @@ fun Panel(
     Column(
         modifier
             .fillMaxWidth()
+            .hardShadow(frameShape, 4.dp)
             .clip(frameShape)
-            .background(color)
-            .border(2.dp, accent.copy(alpha = 0.85f), frameShape)
+            .background(lit(color))
+            .border(2.dp, bevel(accent), frameShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(14.dp),
         content = content
@@ -108,22 +173,43 @@ fun Panel(
 
 @Composable
 fun GoldButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick = onClick, enabled = enabled, shape = frameShape,
-        border = BorderStroke(2.dp, if (enabled) Parchment else Parchment.copy(alpha = 0.25f)),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Blood, contentColor = Parchment,
-            disabledContainerColor = Lapis, disabledContentColor = Parchment.copy(alpha = 0.55f)
-        ),
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)
-    ) { Text(text, style = MaterialTheme.typography.titleLarge) }
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    // دکمه‌ی سخت و برجسته که هنگام لمس فرو می‌رود
+    val sink by animateDpAsState(if (pressed || !enabled) 4.dp else 0.dp, label = "sink")
+    val face = if (enabled) Blood else Lapis
+    Box(modifier.fillMaxWidth().padding(bottom = 2.dp)) {
+        Box(Modifier.matchParentSize().padding(top = 5.dp).clip(frameShape).background(Color(0xFF3A0D0A)))
+        Box(
+            Modifier
+                .padding(top = sink, bottom = 5.dp - sink)
+                .fillMaxWidth()
+                .clip(frameShape)
+                .background(lit(face))
+                .drawBehind {
+                    // بازتاب نور روی نیمه‌ی بالا
+                    drawRect(Color.White.copy(alpha = if (enabled) 0.11f else 0.03f), size = Size(size.width, size.height * 0.42f))
+                }
+                .border(2.dp, bevel(if (enabled) Parchment else Color(0xFF6A5A4A)), frameShape)
+                .clickable(touch, indication = null, enabled = enabled, onClick = onClick)
+                .heightIn(min = 54.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text, textAlign = TextAlign.Center,
+                color = if (enabled) Parchment else Parchment.copy(alpha = 0.55f),
+                style = MaterialTheme.typography.titleLarge.copy(shadow = Shadow(Ink, Offset(3f, 3f), 1f))
+            )
+        }
+    }
 }
 
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick, enabled = enabled, shape = frameShape,
-        border = BorderStroke(1.5.dp, Gold.copy(alpha = if (enabled) 1f else 0.3f)),
+        border = BorderStroke(1.5.dp, bevel(if (enabled) Gold else Color(0xFF6A5A4A))),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = PanelColor, contentColor = Parchment,
             disabledContainerColor = PanelColor, disabledContentColor = Parchment.copy(alpha = 0.4f)
@@ -166,18 +252,40 @@ fun teamColor(team: Team) = if (team == Team.COURT) Crimson else Turquoise
 
 @Composable
 fun CardArt(role: Role, modifier: Modifier = Modifier) {
+    val shape = CutCornerShape(6.dp)
     Image(
         painter = painterResource(roleDrawableRes(role)),
         contentDescription = role.title,
         contentScale = ContentScale.Fit,
-        modifier = modifier.aspectRatio(0.75f).clip(CutCornerShape(6.dp))
+        modifier = modifier
+            .aspectRatio(0.75f)
+            .hardShadow(shape, 5.dp)
+            .clip(shape)
+            .drawWithContent {
+                drawContent()
+                // برق ملایم روی کارت
+                drawRect(
+                    Brush.linearGradient(
+                        0.2f to Color.Transparent, 0.38f to Color(0x2EFFFFFF), 0.55f to Color.Transparent,
+                        start = Offset.Zero, end = Offset(size.width, size.height)
+                    )
+                )
+            }
+            .border(2.dp, bevel(Gold), shape)
     )
 }
 
 @Composable
 fun Avatar(name: String, color: Color = Gold) {
     Box(
-        Modifier.size(42.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)).border(1.5.dp, color, CircleShape),
+        Modifier
+            .size(42.dp)
+            .hardShadow(CircleShape, 3.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(listOf(lerp(color, Color.White, 0.45f), color, lerp(color, Color.Black, 0.45f)))
+            )
+            .border(1.5.dp, bevel(color), CircleShape),
         contentAlignment = Alignment.Center
-    ) { Text(name.take(1), color = color, fontWeight = FontWeight.Black, fontSize = 18.sp) }
+    ) { Text(name.take(1), color = Ink, fontWeight = FontWeight.Black, fontSize = 18.sp) }
 }
