@@ -1,6 +1,6 @@
 package com.tabriz.siege
 
-import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.ToneGenerator
@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,8 +27,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -53,12 +56,29 @@ enum class Role(val title: String, val team: Team, val imageFile: String) {
     MOJAHED("مجاهد عادی", Team.TABRIZ, "The-Mojahed.jpg")
 }
 
+fun roleDrawableRes(role: Role): Int = when (role) {
+    Role.AYN_AL_DAWLA -> R.drawable.ayn_al_dawla
+    Role.RAHIM_KHAN -> R.drawable.rahim_khaan
+    Role.SPY -> R.drawable.the_spy
+    Role.MIR_HASHEM -> R.drawable.mir_hashem
+    Role.SATTAR_KHAN -> R.drawable.sattar_khan
+    Role.BAQER_KHAN -> R.drawable.baqer_khan
+    Role.HAKIM -> R.drawable.the_hakim
+    Role.BAZAAR_INFORMANT -> R.drawable.bazaar_informant
+    Role.BASKERVILLE -> R.drawable.baskerville
+    Role.SEQAT_OL_ISLAM -> R.drawable.seqat_ol_islam
+    Role.MOJAHED -> R.drawable.the_mojahed
+}
+
 enum class GamePhase {
     SETUP, ROLE_REVEAL, INTRO_DAY, INTRO_NIGHT, DAY, NIGHT, GAME_OVER
 }
 
 enum class CourtAction { NONE, KILL, SABOTAGE, SIXTH_SENSE }
-enum class SabotageType(val title: String) { BURN("آتش زدن انبار آذوقه"), HOARD("احتکار و تصاحب نان شهر") }
+enum class SabotageType(val title: String) {
+    BURN("آتش زدن انبار آذوقه"),
+    HOARD("احتکار و تصاحب نان شهر")
+}
 
 enum class NightStep(val title: String) {
     COURT_AND_MIR("۱. تیم دربار و میرهاشم"),
@@ -161,6 +181,13 @@ fun TabrizSiegeApp() {
     var musicPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_ALARM, 100) }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            musicPlayer?.release()
+            toneGenerator.release()
+        }
+    }
+
     val audioPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -168,7 +195,7 @@ fun TabrizSiegeApp() {
             try {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: Exception) {}
             nightMusicUri = uri
@@ -255,7 +282,6 @@ fun TabrizSiegeApp() {
         val deadIds = mutableSetOf<Int>()
         val rahimAlive = players.any { it.role == Role.RAHIM_KHAN && it.alive }
 
-        // ۱. بررسی اقدام دربار
         when (courtAction) {
             CourtAction.SABOTAGE -> {
                 if (!rahimAlive) {
@@ -313,7 +339,6 @@ fun TabrizSiegeApp() {
                 }
                 if (sattarActTonight) sattarSabotageUsed = true
                 if (target != null && target.role == sixthSenseGuessedRole) {
-                    // سپر باقرخان و درمان حکیم حس ششم را خنثی نمی‌کند
                     deadIds.add(target.id)
                     logs.add("حس ششم دربار درست بود! ${target.name} کشته شد.")
                 } else {
@@ -329,13 +354,11 @@ fun TabrizSiegeApp() {
             }
         }
 
-        // ۲. میرهاشم
         if (mirTargetTonight != null && !mirHashemUsed) {
             mirHashemUsed = true
             mirHashemTargetId = mirTargetTonight
         }
 
-        // ۳. باقرخان (شلیک)
         if (baqerShootTargetTonight != null && !baqerShootUsed) {
             baqerShootUsed = true
             val shotTarget = players.find { it.id == baqerShootTargetTonight }
@@ -361,7 +384,6 @@ fun TabrizSiegeApp() {
             hakimSelfUsed = true
         }
 
-        // ۴. خبرچین بازار
         informantTargetTonight?.let { id ->
             val p = players.find { it.id == id }
             if (p != null) {
@@ -373,10 +395,8 @@ fun TabrizSiegeApp() {
             }
         }
 
-        // اعمال مرگ‌ها
         players = players.map { if (it.id in deadIds) it.copy(alive = false) else it }
 
-        // بررسی فعال شدن وصیت باسکرویل
         val baskervilleDead = players.any { it.role == Role.BASKERVILLE && !it.alive }
         if (baskervilleDead && !baskervilleWillAnnounced) {
             baskervilleWillActive = true
@@ -403,7 +423,6 @@ fun TabrizSiegeApp() {
             .background(MaterialTheme.colorScheme.background)
             .padding(16.dp)
     ) {
-        // نوار وضعیت بالا
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -423,7 +442,6 @@ fun TabrizSiegeApp() {
         }
         Spacer(modifier = Modifier.height(8.dp))
 
-        // دکمه انتخاب موسیقی شب
         OutlinedButton(
             onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
             modifier = Modifier.fillMaxWidth()
@@ -574,7 +592,6 @@ fun TabrizSiegeApp() {
                     }
                 }
 
-                // نمایش تایمر فعال
                 if (activeSpeakerId != null) {
                     val speakerName = players.find { it.id == activeSpeakerId }?.name ?: ""
                     Card(
@@ -615,15 +632,13 @@ fun TabrizSiegeApp() {
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
-                                        Text(
-                                            text = "${p.name} (${p.role.title})" +
-                                                (if (isHeir) " [رأی ×۲]" else "") +
-                                                (if (isMutedVote) " [بدون رأی]" else ""),
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    Text(
+                                        text = "${p.name} (${p.role.title})" +
+                                            (if (isHeir) " [رأی ×۲]" else "") +
+                                            (if (isMutedVote) " [بدون رأی]" else ""),
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                     IconButton(onClick = {
                                         players = players.map {
                                             if (it.id == p.id) it.copy(alive = false) else it
@@ -944,17 +959,23 @@ fun TabrizSiegeApp() {
         }
     }
 
-    // دیالوگ نمایش کارت نقش بازیکن
     cardPlayer?.let { p ->
         AlertDialog(
             onDismissRequest = { cardPlayer = null },
             title = { Text("کارت نقش ${p.name}", fontWeight = FontWeight.Bold) },
             text = {
-                Column {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        painter = painterResource(id = roleDrawableRes(p.role)),
+                        contentDescription = p.role.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text("نقش: ${p.role.title}", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                     Text("جناح: ${p.role.team.title}", fontSize = 15.sp)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("فایل تصویر: ${p.role.imageFile}", fontSize = 12.sp, color = Color.Gray)
                 }
             },
             confirmButton = {
