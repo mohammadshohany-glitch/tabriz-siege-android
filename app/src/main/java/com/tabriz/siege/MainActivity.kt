@@ -124,7 +124,6 @@ class MainActivity : ComponentActivity() {
 fun TabrizSiegeApp() {
     val context = LocalContext.current
 
-    // تنظیمات اولیه
     var phase by remember { mutableStateOf(GamePhase.SETUP) }
     var tabrizCount by remember { mutableStateOf(7) }
     var courtCount by remember { mutableStateOf(3) }
@@ -133,7 +132,6 @@ fun TabrizSiegeApp() {
     var players by remember { mutableStateOf(listOf<Player>()) }
     var cardPlayer by remember { mutableStateOf<Player?>(null) }
 
-    // وضعیت بازی
     var bread by remember { mutableStateOf(3) }
     var sabotageCount by remember { mutableStateOf(0) }
     var dayNumber by remember { mutableStateOf(0) }
@@ -141,7 +139,6 @@ fun TabrizSiegeApp() {
     var winnerMessage by remember { mutableStateOf("") }
     var nightReport by remember { mutableStateOf(listOf<String>()) }
 
-    // توانایی‌های یک‌بارمصرف
     var aynAlDawlaImmuneUsed by remember { mutableStateOf(false) }
     var mirHashemUsed by remember { mutableStateOf(false) }
     var mirHashemTargetId by remember { mutableStateOf<Int?>(null) }
@@ -158,7 +155,6 @@ fun TabrizSiegeApp() {
     var baqerShootUsed by remember { mutableStateOf(false) }
     var baqerShieldUsed by remember { mutableStateOf(false) }
 
-    // وضعیت شب جاری
     var nightStep by remember { mutableStateOf(NightStep.COURT_AND_MIR) }
     var courtAction by remember { mutableStateOf(CourtAction.NONE) }
     var sabotageType by remember { mutableStateOf(SabotageType.BURN) }
@@ -173,7 +169,6 @@ fun TabrizSiegeApp() {
     var baqerShootTargetTonight by remember { mutableStateOf<Int?>(null) }
     var baqerShieldTonight by remember { mutableStateOf(false) }
 
-    // تایمر و صدا
     var activeSpeakerId by remember { mutableStateOf<Int?>(null) }
     var timerSeconds by remember { mutableStateOf(0) }
     var isDefenseMode by remember { mutableStateOf(false) }
@@ -202,7 +197,6 @@ fun TabrizSiegeApp() {
         }
     }
 
-    // اجرای تایمر و صدای تیک‌تاک ۳ ثانیه آخر
     LaunchedEffect(activeSpeakerId, timerSeconds) {
         if (activeSpeakerId != null && timerSeconds > 0) {
             if (timerSeconds <= 3) {
