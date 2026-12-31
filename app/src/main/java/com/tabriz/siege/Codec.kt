@@ -18,7 +18,7 @@ object Codec {
         mapOf(
             "names" to list(s.names), "court" to s.courtCount, "mir" to s.includeMirHashem,
             "music" to s.nightMusic, "effects" to s.effects,
-            "musicVol" to s.musicVolume, "fxVol" to s.effectsVolume, "custom" to list(s.customSounds), "bread" to s.bread
+            "musicVol2" to s.musicVolume, "fxVol2" to s.effectsVolume, "custom" to list(s.customSounds), "bread" to s.bread
         )
     )
 
@@ -31,8 +31,8 @@ object Codec {
             includeMirHashem = m["mir"].toBoolean(),
             nightMusic = m["music"] ?: d.nightMusic,
             effects = m["effects"]?.toBoolean() ?: true,
-            musicVolume = m["musicVol"]?.toIntOrNull() ?: d.musicVolume,
-            effectsVolume = m["fxVol"]?.toIntOrNull() ?: d.effectsVolume,
+            musicVolume = m["musicVol2"]?.toIntOrNull() ?: d.musicVolume,
+            effectsVolume = m["fxVol2"]?.toIntOrNull() ?: d.effectsVolume,
             customSounds = unlist(m["custom"]),
             bread = m["bread"]?.toIntOrNull() ?: d.bread
         )
@@ -45,7 +45,7 @@ object Codec {
                 "players" to list(g.players.map {
                     list(listOf(it.id.toString(), it.name, it.role.name, it.alive.toString(), it.challenged.toString(), it.seenCard.toString(), it.spoke.toString()))
                 }),
-                "phase" to g.phase, "day" to g.day, "bread" to g.bread, "sab" to g.sabotageCount,
+                "phase" to g.phase, "day" to g.day, "bread" to g.bread, "held" to g.held, "willHidden" to g.willHidden, "sab" to g.sabotageCount,
                 "penalty" to g.leadersPenaltyApplied, "seqatBonus" to g.seqatBonusGiven, "rahimBonus" to g.rahimBonusGiven, "winner" to g.winner, "winnerMsg" to g.winnerMessage,
                 "report" to list(g.report), "voteText" to g.voteText, "voted" to g.votedToday,
                 "votes" to list(g.votes.map { "${it.key}:${it.value}" }),
@@ -73,7 +73,7 @@ object Codec {
                 Player(f[0].toInt(), f[1], Role.valueOf(f[2]), f[3].toBoolean(), f[4].toBoolean(), f[5].toBoolean(), f.getOrNull(6).toBoolean())
             },
             phase = GamePhase.valueOf(m.getValue("phase")),
-            day = int("day")!!, bread = int("bread")!!, sabotageCount = int("sab")!!,
+            day = int("day")!!, held = int("held") ?: 0, willHidden = bool("willHidden"), bread = int("bread")!!, sabotageCount = int("sab")!!,
             leadersPenaltyApplied = bool("penalty"),
             seqatBonusGiven = bool("seqatBonus"), rahimBonusGiven = bool("rahimBonus"),
             winner = m["winner"]?.let { Team.valueOf(it) }, winnerMessage = m["winnerMsg"].orEmpty(),

@@ -96,7 +96,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, sounds: Sou
             Panel {
                 Text("آزمایش صداهای شب", color = Gold, style = MaterialTheme.typography.titleLarge)
                 listOf(
-                    Sfx.COURT to "تیراندازی و خنده‌ی دربار", Sfx.MIR to "سکه‌ی میرهاشم", Sfx.SATTAR to "پرچم ستارخان",
+                    Sfx.COURT to "تیراندازی و خنده‌ی دربار", Sfx.MIR to "سکه‌ی میرهاشم", Sfx.SATTAR to "طبل ایستادگی ستارخان",
                     Sfx.BASKERVILLE to "شیپور حمله‌ی باسکرویل", Sfx.HAKIM to "ضربان قلب حکیم",
                     Sfx.SEQAT to "زنگ ثقةالاسلام", Sfx.INFORMANT to "پچ‌پچ خبرچین", Sfx.BAQER to "شاتگان باقرخان"
                 ).forEach { (sfx, label) ->

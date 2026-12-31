@@ -40,7 +40,7 @@ class SoundBox(private val context: Context) {
         if (!effects) return
         // هنگام صدای عملیات، موزیک شب آرام می‌شود تا صدا شنیده شود
         if (s >= Sfx.COURT) {
-            music?.setVolume(musicVolume * 0.15f, musicVolume * 0.15f)
+            music?.setVolume(musicVolume * 0.55f, musicVolume * 0.55f)
             handler.removeCallbacks(restoreMusic)
             handler.postDelayed(restoreMusic, 4000)
         }
@@ -97,7 +97,7 @@ class SoundBox(private val context: Context) {
         if (!effects) return
         rooster?.release()
         rooster = MediaPlayer.create(context, R.raw.rooster_crow)?.apply {
-            setVolume(effectsVolume, effectsVolume)
+            setVolume(effectsVolume * 0.4f, effectsVolume * 0.4f)
             start()
         }
     }

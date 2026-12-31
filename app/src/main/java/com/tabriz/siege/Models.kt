@@ -122,6 +122,10 @@ data class Game(
     val phase: GamePhase = GamePhase.ROLE_REVEAL,
     val day: Int = 0,
     val bread: Int = 3,
+    /** تغییر نانِ ناشی از خروج‌های روز که تا صبح بعد اعلام و اعمال نمی‌شود. */
+    val held: Int = 0,
+    /** وارث وصیت تعیین شده ولی هنوز اعلام نشده است. */
+    val willHidden: Boolean = false,
     val sabotageCount: Int = 0,
     val leadersPenaltyApplied: Boolean = false,
     val seqatBonusGiven: Boolean = false,
@@ -160,8 +164,8 @@ data class Settings(
     /** default ، night2 ، night3 ، none یا آدرس (URI) فایل افزوده‌شده */
     val nightMusic: String = "default",
     val effects: Boolean = true,
-    val musicVolume: Int = 70,
-    val effectsVolume: Int = 100,
+    val musicVolume: Int = 90,
+    val effectsVolume: Int = 70,
     val customSounds: List<String> = emptyList(),
     val bread: Int = 3
 )

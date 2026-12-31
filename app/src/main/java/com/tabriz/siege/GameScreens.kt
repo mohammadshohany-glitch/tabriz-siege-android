@@ -205,7 +205,7 @@ private fun DayScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                             Text(p.name, fontWeight = FontWeight.Bold)
                             val tags = listOfNotNull(
                                 if (showRoles) p.role.title else null,
-                                if (Engine.isHeir(game, p)) "رأی دو برابر" else null,
+                                if (Engine.isHeir(game, p) && !game.willHidden) "رأی دو برابر" else null,
                                 if (!intro && game.mutedId == p.id) "بدون حق رأی" else null
                             )
                             if (tags.isNotEmpty()) Text(tags.joinToString(" • "), style = MaterialTheme.typography.labelMedium, color = Gold)

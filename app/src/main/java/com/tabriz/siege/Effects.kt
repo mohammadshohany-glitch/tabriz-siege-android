@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -36,7 +37,10 @@ private val Cream = Color(0xFFF7E9CC)
 private val Red = Color(0xFFB83028)
 private val Mustard = Color(0xFFF0B33C)
 private val Teal = Color(0xFF2E7C7A)
-private val Skin = Color(0xFFE2AA78)
+private val Skin = Color(0xFFE8AC76)
+private val SkinShade = Color(0xFFB86C46)
+private val SkinLight = Color(0xFFFAD6A8)
+private val DarkRed = Color(0xFF801E1A)
 private val PI_F = PI.toFloat()
 
 /** افکت تصویری هر عملیات شب؛ زمان‌ها با صدای همان عملیات هماهنگ‌اند. */
@@ -50,8 +54,8 @@ enum class Fx(
     COURT(2.2f, "بَنگ!", Color(0xFFB83028), Color(0xFF96201C), floatArrayOf(0f, 0.33f, 0.55f)),
     SHOTGUN(1.8f, "بوووم!", Color(0xFFD9701E), Color(0xFFB85412), floatArrayOf(0f)),
     HEART(2.2f, "تالاپ تولوپ", Color(0xFF2E7C7A), Color(0xFF246464), floatArrayOf(0.15f, 1.1f)),
-    FLAG(2.2f, "فِرررر…", Color(0xFF4A6B8A), Color(0xFF3B5873)),
-    FIST(2.2f, "حمله!", Color(0xFFF0B33C), Color(0xFFDE9628)),
+    FLAG(2.2f, "ایستادگی!", Color(0xFF4A6B8A), Color(0xFF3B5873)),
+    FIST(2.2f, "مشروطه!", Color(0xFFF0B33C), Color(0xFFDE9628)),
     COIN(2.0f, "جِرینگ!", Color(0xFF5B3A6E), Color(0xFF48295A));
 
     /** جابه‌جایی پله‌ای صفحه (dp) در لحظه‌ی t. */
@@ -258,29 +262,90 @@ private fun DrawScope.flag(t: Float) {
     }
 }
 
-/** مشت گره‌کرده که از پایین بالا می‌آید. */
+/** مشت گره‌کرده به سبک پوسترهای انقلابی که از پایین بالا می‌آید. */
 private fun DrawScope.fist(t: Float) {
-    val k = 2.4f * u
+    val k = 1.7f * u
     val p = (t / 0.55f).coerceAtMost(1f)
     val rise = 1f - (1f - p) * (1f - p) * (1f - p)
-    val left = center.x - 50 * k
-    val top = size.height - (size.height - center.y + 60 * k) * rise
-    fun parts(shift: Float, shadow: Boolean) {
-        fun box(x: Float, y: Float, w: Float, h: Float, r: Float, color: Color) {
-            val at = Offset(left + x * k + shift, top + y * k + shift)
-            val s = Size(w * k, h * k)
-            val corner = CornerRadius(r * k)
-            drawRoundRect(if (shadow) Ink0 else color, at, s, corner)
-            drawRoundRect(Ink0, at, s, corner, style = Stroke(5 * u))
-        }
-        box(27f, 88f, 46f, 300f, 6f, Skin)
-        box(22f, 112f, 56f, 300f, 6f, Red)
-        box(12f, 30f, 76f, 66f, 18f, Skin)
-        repeat(4) { box(13f + it * 19f, 8f, 18f, 44f, 9f, Skin) }
-        box(10f, 56f, 58f, 22f, 11f, Skin)
+    val left = center.x - 105 * k
+    val top = size.height - (size.height - center.y + 130 * k) * rise
+    val paths = fistShapes.map { Triple(spline(it.points, true, left, top, k), it.color, it.edge) }
+    paths.forEach { (path, _, edge) ->
+        if (edge) drawPath(Path().apply { addPath(path, Offset(9 * k, 9 * k)) }, Ink0)
     }
-    parts(10 * u, true)
-    parts(0f, false)
+    paths.forEach { (path, color, edge) ->
+        drawPath(path, color)
+        if (edge && color != SkinLight) drawPath(path, Ink0, style = Stroke(4.5f * k, join = StrokeJoin.Round))
+    }
+    fistLines.forEach {
+        drawPath(spline(it.points, false, left, top, k), it.color, style = Stroke(3.6f * k, join = StrokeJoin.Round, cap = StrokeCap.Round))
+    }
+    fun hatch(x1: Float, y1: Float, x2: Float, y2: Float) =
+        drawLine(Ink0, Offset(left + x1 * k, top + y1 * k), Offset(left + x2 * k, top + y2 * k), 2.5f * k)
+    repeat(7) { hatch(134 + it * 1.5f, 274f + it * 14, 156 + it * 2f, 258f + it * 14) }
+    repeat(4) { hatch(140 + it * 7f, 184f - it * 9, 150 + it * 7f, 172f - it * 9) }
+}
+
+/** منحنی نرم که از همه‌ی نقطه‌ها می‌گذرد. */
+private fun spline(p: FloatArray, closed: Boolean, left: Float, top: Float, k: Float): Path {
+    val n = p.size / 2
+    fun at(i: Int, axis: Int) = p[(if (closed) (i + n) % n else i.coerceIn(0, n - 1)) * 2 + axis]
+    fun curve(a: Float, b: Float, c: Float, d: Float, t: Float) =
+        0.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
+    val path = Path()
+    path.moveTo(left + at(0, 0) * k, top + at(0, 1) * k)
+    for (i in 0 until if (closed) n else n - 1) for (s in 1..6) {
+        val t = s / 6f
+        path.lineTo(
+            left + curve(at(i - 1, 0), at(i, 0), at(i + 1, 0), at(i + 2, 0), t) * k,
+            top + curve(at(i - 1, 1), at(i, 1), at(i + 1, 1), at(i + 2, 1), t) * k
+        )
+    }
+    if (closed) path.close()
+    return path
+}
+
+private class Shape(val color: Color, val points: FloatArray, val edge: Boolean = false)
+
+private val fistShapes by lazy {
+    listOf(
+        Shape(Red, floatArrayOf(56f, 236f, 146f, 232f, 160f, 300f, 176f, 430f, 24f, 430f, 42f, 300f), true),
+        Shape(DarkRed, floatArrayOf(120f, 236f, 146f, 232f, 160f, 300f, 176f, 430f, 134f, 430f, 128f, 300f), false),
+        Shape(Cream, floatArrayOf(48f, 214f, 100f, 208f, 154f, 210f, 158f, 240f, 100f, 248f, 46f, 244f), true),
+        Shape(Skin, floatArrayOf(64f, 170f, 138f, 164f, 140f, 190f, 146f, 213f, 100f, 210f, 56f, 218f, 62f, 194f), true),
+        Shape(Skin, floatArrayOf(42f, 96f, 60f, 66f, 108f, 56f, 160f, 66f, 176f, 100f, 170f, 146f, 146f, 186f, 104f, 196f, 66f, 188f, 46f, 156f), true),
+        Shape(Skin, floatArrayOf(34f, 62f, 44f, 46f, 62f, 44f, 72f, 58f, 74f, 100f, 68f, 128f, 48f, 132f, 36f, 112f), true),
+        Shape(Skin, floatArrayOf(72f, 42f, 82f, 26f, 100f, 24f, 108f, 38f, 110f, 90f, 104f, 128f, 82f, 130f, 73f, 100f), true),
+        Shape(Skin, floatArrayOf(108f, 40f, 118f, 27f, 136f, 28f, 144f, 44f, 143f, 92f, 136f, 126f, 114f, 128f, 108f, 94f), true),
+        Shape(Skin, floatArrayOf(143f, 54f, 154f, 44f, 170f, 50f, 176f, 70f, 172f, 108f, 162f, 128f, 146f, 124f, 142f, 92f), true),
+        Shape(SkinShade, floatArrayOf(66f, 56f, 72f, 60f, 74f, 100f, 68f, 127f, 60f, 128f, 65f, 96f), false),
+        Shape(SkinShade, floatArrayOf(101f, 36f, 108f, 40f, 110f, 90f, 104f, 127f, 95f, 128f, 101f, 92f), false),
+        Shape(SkinShade, floatArrayOf(137f, 40f, 144f, 46f, 143f, 92f, 136f, 125f, 127f, 126f, 134f, 90f), false),
+        Shape(SkinShade, floatArrayOf(166f, 56f, 175f, 72f, 172f, 106f, 162f, 127f, 155f, 124f, 164f, 100f), false),
+        Shape(Skin, floatArrayOf(176f, 118f, 158f, 108f, 122f, 112f, 86f, 112f, 62f, 120f, 56f, 134f, 64f, 148f, 84f, 152f, 122f, 148f, 136f, 158f, 130f, 180f, 112f, 196f, 146f, 188f, 170f, 164f), true),
+        Shape(SkinShade, floatArrayOf(72f, 143f, 92f, 146f, 124f, 140f, 146f, 152f, 142f, 172f, 128f, 188f, 150f, 176f, 162f, 156f, 168f, 128f, 158f, 144f, 140f, 138f, 112f, 138f, 84f, 140f), false),
+        Shape(SkinLight, floatArrayOf(66f, 127f, 74f, 122f, 88f, 120f, 88f, 128f, 76f, 130f, 68f, 134f), true)
+    )
+}
+
+private val fistLines by lazy {
+    listOf(
+        Shape(Ink0, floatArrayOf(40f, 84f, 54f, 80f, 68f, 84f)),
+        Shape(Ink0, floatArrayOf(78f, 70f, 91f, 66f, 105f, 70f)),
+        Shape(Ink0, floatArrayOf(113f, 70f, 126f, 67f, 140f, 72f)),
+        Shape(Ink0, floatArrayOf(148f, 82f, 159f, 79f, 171f, 84f)),
+        Shape(Ink0, floatArrayOf(104f, 120f, 108f, 132f, 104f, 142f)),
+        Shape(Ink0, floatArrayOf(132f, 156f, 146f, 150f, 152f, 138f)),
+        Shape(Ink0, floatArrayOf(78f, 196f, 92f, 206f, 94f, 212f)),
+        Shape(Ink0, floatArrayOf(124f, 194f, 116f, 208f)),
+        Shape(SkinLight, floatArrayOf(45f, 56f, 54f, 50f, 62f, 52f)),
+        Shape(SkinLight, floatArrayOf(83f, 35f, 92f, 31f, 100f, 34f)),
+        Shape(SkinLight, floatArrayOf(118f, 36f, 127f, 33f, 136f, 37f)),
+        Shape(SkinLight, floatArrayOf(153f, 54f, 162f, 52f, 169f, 58f)),
+        Shape(Ink0, floatArrayOf(68f, 262f, 76f, 300f, 70f, 340f)),
+        Shape(Ink0, floatArrayOf(110f, 258f, 104f, 296f, 108f, 330f)),
+        Shape(Mustard, floatArrayOf(58f, 226f, 100f, 222f, 146f, 224f))
+    )
 }
 
 /** سکه‌ای که در هوا می‌چرخد و با جرقه ناپدید می‌شود. */

@@ -46,7 +46,7 @@ object Engine {
         val today = if (g.votedToday) g.copy(mutedId = null) else g
         fun weight(team: Team) = g.players.filter { it.alive && it.role.team == team }.sumOf { voteWeight(today, it) }
         val (team, message) = when {
-            g.bread <= 0 -> Team.COURT to "ذخیره‌ی نان شهر تمام شد و تبریز از پا درآمد."
+            g.bread + g.held <= 0 -> Team.COURT to "ذخیره‌ی نان شهر تمام شد و تبریز از پا درآمد."
             court == 0 -> Team.CONSTITUTIONALISTS to "همه‌ی عوامل دربار بیرون رانده شدند. تبریز ایستاد!"
             court >= city && weight(Team.COURT) >= weight(Team.CONSTITUTIONALISTS) ->
                 Team.COURT to "دربار در شمار و رأی از شهر پیشی گرفت و شهر سقوط کرد."
@@ -83,14 +83,18 @@ object Engine {
 
     private fun eliminate(g: Game, id: Int, logs: MutableList<String>): Game {
         val p = g.players.find { it.id == id && it.alive } ?: return g
-        return afterDeaths(g.kill(setOf(id)), logs)
+        val s = afterDeaths(g.kill(setOf(id)), logs)
+        return s.copy(
+            bread = g.bread, held = g.held + (s.bread - g.bread),
+            willHidden = g.willHidden || (s.willAnnounced && !g.willAnnounced && s.players.any { it.id == s.heirId && it.alive })
+        )
     }
 
     /** اخراج دستی توسط راوی. */
     fun expel(g: Game, id: Int): Game {
         val p = g.players.find { it.id == id && it.alive } ?: return g
-        val logs = mutableListOf("${p.name} از بازی خارج شد.")
-        return checkVictory(eliminate(g, id, logs).copy(report = logs))
+        val s = eliminate(g, id, mutableListOf())
+        return checkVictory(s.copy(voteText = "${p.name} از بازی خارج شد."))
     }
 
     fun useWhiteFlag(g: Game): Game =
@@ -149,7 +153,7 @@ object Engine {
         val logs = mutableListOf<String>()
         val s = eliminate(back, out.id, logs)
         return checkVictory(
-            s.copy(voteText = (listOf("${out.name} با $top رأی از شهر اخراج شد.") + logs).joinToString("\n"))
+            s.copy(voteText = "${out.name} با $top رأی از شهر اخراج شد.")
         )
     }
 
@@ -169,7 +173,7 @@ object Engine {
         val logs = mutableListOf<String>()
         val s = eliminate(back, volunteer.id, logs)
         return checkVictory(
-            s.copy(voteText = (listOf("${volunteer.name} داوطلبانه از شهر بیرون رفت.") + logs).joinToString("\n"))
+            s.copy(voteText = "${volunteer.name} داوطلبانه از شهر بیرون رفت.")
         )
     }
 
@@ -238,7 +242,7 @@ object Engine {
         (role.team == Team.COURT && role != Role.AYN_AL_DAWLA) ||
             role == Role.BASKERVILLE || role == Role.SEQAT_OL_ISLAM
 
-    private fun morningReport(before: Game, after: Game, dead: Set<Int>): List<String> {
+    private fun morningReport(before: Game, after: Game, dead: Set<Int>, bread: Int): List<String> {
         val lines = mutableListOf<String>()
         after.players.filter { it.id in dead }.forEach { lines.add("دیشب ${it.name} به خاک افتاد.") }
         val gained = listOf(
@@ -251,13 +255,16 @@ object Engine {
         after.players.find { it.id == after.mutedId && it.alive }?.let {
             lines.add("تفرقه‌افکنی میرهاشم کار خودش را کرد؛ ${it.name} امروز حق رأی ندارد.")
         }
-        if (after.willAnnounced && !before.willAnnounced) {
+        if (before.willHidden || (after.willAnnounced && !before.willAnnounced)) {
             after.players.find { it.id == after.heirId && it.alive }?.let {
                 lines.add("بنا به وصیت باسکرویل، رأی ${it.name} از امروز دو برابر است.")
             }
         }
         if (lines.isEmpty()) lines.add("شب به سلامت گذشت و خونی ریخته نشد.")
-        lines.add(breadLine(after.bread))
+        // خبرهای خروج‌های دیروز
+        if (before.held > 0) lines.add("با خروج دیروز، ${before.held} نان به انبار شهر اضافه شد.")
+        if (before.held < 0) lines.add("با خروج دیروز، ${-before.held} نان از انبار شهر کم شد.")
+        lines.add(breadLine(bread))
         return lines
     }
 
@@ -349,7 +356,9 @@ object Engine {
         )
 
         s = afterDeaths(s.kill(dead), mutableListOf())
-        val report = morningReport(g, s, dead)
+        val bread = maxOf(0, s.bread + g.held)
+        val report = morningReport(g, s, dead, bread)
+        s = s.copy(bread = bread, held = 0, willHidden = false)
 
         return checkVictory(
             s.copy(
