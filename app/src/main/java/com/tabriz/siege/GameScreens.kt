@@ -477,13 +477,7 @@ private fun stepEffect(game: Game): Fx? = when (game.step) {
 
 private fun playStepSound(game: Game, sounds: SoundBox) {
     when (game.step) {
-        NightStep.COURT_AND_MIR -> {
-            val acted = game.night.courtAction != CourtAction.NONE
-            if (acted) sounds.play(Sfx.COURT)
-            if (game.players.any { it.role == Role.MIR_HASHEM }) {
-                sounds.playLater(Sfx.MIR, if (acted) 3600L else 0L)
-            }
-        }
+        NightStep.COURT_AND_MIR -> if (game.night.courtAction != CourtAction.NONE) sounds.play(Sfx.COURT)
         NightStep.SATTAR -> sounds.play(Sfx.SATTAR)
         NightStep.BASKERVILLE -> sounds.play(Sfx.BASKERVILLE)
         NightStep.HAKIM -> sounds.play(Sfx.HAKIM)
@@ -756,24 +750,7 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
 @Composable
 private fun GameOverScreen(game: Game, onNewGame: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            val team = game.winner ?: Team.COURT
-            Panel(accent = teamColor(team)) {
-                Banner(if (team == Team.COURT) Scene.NIGHT else Scene.DAWN, "پیروزی ${team.title}", game.winnerMessage)
-            }
-        }
-        items(game.players) { p ->
-            Panel(accent = teamColor(p.role.team)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CardArt(p.role, Modifier.width(56.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(p.name, fontWeight = FontWeight.Bold)
-                        Text(p.role.title + if (p.alive) "" else " (خارج‌شده)", color = teamColor(p.role.team))
-                    }
-                }
-            }
-        }
+        item { Gazette(game) }
         if (game.history.isNotEmpty()) item {
             Panel(color = Parchment, accent = Blood) {
                 Text("تاریخ‌نامه‌ی محاصره", color = Blood, style = MaterialTheme.typography.titleLarge)

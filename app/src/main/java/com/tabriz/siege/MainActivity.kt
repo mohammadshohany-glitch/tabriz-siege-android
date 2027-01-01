@@ -5,7 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -39,12 +41,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         sounds.pauseAll()
+        Tilt.stop()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         sounds.resumeAll()
+        Tilt.start(this)
     }
 
     override fun onDestroy() {
@@ -114,6 +118,18 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
         return
     }
 
+    // پرده هنگام رفتن روز به شب و برعکس
+    var wasNight by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var curtain by remember { mutableStateOf<Boolean?>(null) }
+    var showMap by remember { mutableStateOf(false) }
+    val gameNight = phase == GamePhase.NIGHT || phase == GamePhase.INTRO_NIGHT
+    LaunchedEffect(screen, gameNight, phase == null) {
+        if (screen == Screen.GAME && phase != null && phase != GamePhase.GAME_OVER) {
+            if (wasNight != null && wasNight != gameNight) curtain = gameNight
+            wasNight = gameNight
+        }
+        if (phase == null || phase == GamePhase.ROLE_REVEAL) wasNight = null
+    }
     val openGuide = { guideFrom = screen; screen = Screen.GUIDE }
     val openSettings = {
         if (screen != Screen.SETTINGS) {
@@ -123,7 +139,7 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
     }
 
     TileBackground(night = isNight) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 19.dp, vertical = 17.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (screen != Screen.HOME) {
                     IconButton(onClick = { screen = Screen.HOME }) { Icon(Icons.Default.Home, "خانه", tint = Gold) }
@@ -132,11 +148,13 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
                     Text("محاصره‌ی تبریز", color = Parchment, style = MaterialTheme.typography.headlineSmall)
                     val g = game
                     if (screen == Screen.GAME && g != null && g.phase != GamePhase.ROLE_REVEAL) {
-                        Text(
-                            "نان: " + (if (g.bread in 1..6) "🍞".repeat(g.bread) else g.bread.toString()) +
-                                "   خرابکاری: ${g.sabotageCount}/۲",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Row(
+                            Modifier.clickable { showMap = true },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BreadRow(g.bread, g.startBread)
+                            Text("  نقشه ‹   خرابکاری: ${fa(g.sabotageCount)}/۲", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
                 if (screen == Screen.GAME && past.isNotEmpty()) {
@@ -183,4 +201,11 @@ fun TabrizSiegeApp(store: Store, sounds: SoundBox) {
         }
     }
 
+    curtain?.let { night -> key(night) { Curtain(night) { curtain = null } } }
+    val current = game
+    if (showMap && current != null) {
+        Dialog(onDismissRequest = { showMap = false }) {
+            SiegeMap(current.bread, current.startBread, Modifier.clickable { showMap = false })
+        }
+    }
 }

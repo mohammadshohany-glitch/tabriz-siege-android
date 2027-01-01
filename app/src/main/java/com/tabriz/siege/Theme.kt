@@ -22,6 +22,14 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -100,9 +108,17 @@ fun TileBackground(night: Boolean, content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Night)) {
         Image(
             painter = painterResource(if (night) R.drawable.bg_night else R.drawable.bg_day),
-            contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = 1.08f
+                scaleY = 1.08f
+                translationX = -Tilt.value.x * 10.dp.toPx()
+                translationY = -Tilt.value.y * 10.dp.toPx()
+            }
         )
+        Depth()
         Lighting(night)
+        QajarFrame()
         content()
     }
 }
@@ -137,6 +153,108 @@ private fun Lighting(night: Boolean) {
 }
 
 private val frameShape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp)
+
+/** دکمه‌ی ترنجی قاجاری. */
+private val toranj = GenericShape { s, _ ->
+    val d = minOf(s.height * 0.5f, s.width * 0.22f)
+    val i = s.height * 0.11f
+    moveTo(0f, s.height / 2)
+    lineTo(d * 0.46f, i)
+    lineTo(d, 0f)
+    lineTo(s.width - d, 0f)
+    lineTo(s.width - d * 0.46f, i)
+    lineTo(s.width, s.height / 2)
+    lineTo(s.width - d * 0.46f, s.height - i)
+    lineTo(s.width - d, s.height)
+    lineTo(d, s.height)
+    lineTo(d * 0.46f, s.height - i)
+    close()
+}
+
+/** طاق کارت‌ها. */
+private val arch = GenericShape { s, _ ->
+    val a = s.height * 0.12f
+    moveTo(0f, a)
+    cubicTo(0f, a * 0.25f, s.width * 0.3f, a * 0.45f, s.width / 2, 0f)
+    cubicTo(s.width * 0.7f, a * 0.45f, s.width, a * 0.25f, s.width, a)
+    lineTo(s.width, s.height)
+    lineTo(0f, s.height)
+    close()
+}
+
+private fun DrawScope.star8(center: Offset, r: Float, color: Color) {
+    val p = Path()
+    for (i in 0 until 16) {
+        val rr = if (i % 2 == 0) r else r * 0.72f
+        val a = i * PI.toFloat() / 8
+        val x = center.x + rr * cos(a)
+        val y = center.y + rr * sin(a)
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    drawPath(p, color)
+}
+
+/** قاب کاشی دور صفحه. */
+@Composable
+private fun QajarFrame() {
+    Canvas(Modifier.fillMaxSize()) {
+        // نقش کاشی کم‌رنگ
+        val tile = 60.dp.toPx()
+        var y = 0f
+        while (y < size.height + tile) {
+            var x = 0f
+            while (x < size.width + tile) {
+                star8(Offset(x, y), tile * 0.36f, Color(0x0FF0B33C))
+                star8(Offset(x + tile / 2, y + tile / 2), tile * 0.1f, Color(0x1A5CC2BC))
+                x += tile
+            }
+            y += tile
+        }
+        val outer = 3.dp.toPx()
+        val inner = 14.dp.toPx()
+        drawRect(Gold, Offset(outer, outer), Size(size.width - 2 * outer, size.height - 2 * outer), style = Stroke(2.5.dp.toPx()))
+        drawRect(Gold.copy(alpha = 0.7f), Offset(inner, inner), Size(size.width - 2 * inner, size.height - 2 * inner), style = Stroke(1.dp.toPx()))
+        val mid = (outer + inner) / 2
+        val gap = 13.dp.toPx()
+        var x = mid
+        while (x <= size.width - mid) {
+            star8(Offset(x, mid), 4.dp.toPx(), Turquoise)
+            star8(Offset(x, size.height - mid), 4.dp.toPx(), Turquoise)
+            x += gap
+        }
+        var v = mid + gap
+        while (v < size.height - mid) {
+            star8(Offset(mid, v), 4.dp.toPx(), Turquoise)
+            star8(Offset(size.width - mid, v), 4.dp.toPx(), Turquoise)
+            v += gap
+        }
+    }
+}
+
+/** لایه‌های عمق: دود دور و سنگر نزدیک که با کج‌کردن گوشی جابه‌جا می‌شوند. */
+@Composable
+private fun Depth() {
+    Canvas(Modifier.fillMaxSize()) {
+        val tilt = Tilt.value
+        val far = 10.dp.toPx()
+        for (i in 0 until 6) {
+            val at = Offset(size.width * 0.12f + i % 3 * 14.dp.toPx() - tilt.x * far, size.height * 0.62f - i * 26.dp.toPx() - tilt.y * far)
+            drawCircle(Color.Black.copy(alpha = 0.10f - i * 0.012f), (18 + i * 5).dp.toPx(), at)
+        }
+        val near = 24.dp.toPx()
+        val w = 46.dp.toPx()
+        val h = 20.dp.toPx()
+        for (row in 0..1) {
+            var x = -w + row * w / 2 - tilt.x * near
+            while (x < size.width + w) {
+                val y = size.height - h * (2 - row) + 8.dp.toPx() - tilt.y * near / 3
+                drawOval(Color(0xC0140E0A), Offset(x, y), Size(w * 1.08f, h * 1.25f))
+                x += w
+            }
+        }
+    }
+}
 
 /** سایه‌ی سخت چاپی پشت هر قطعه. */
 private fun Modifier.hardShadow(shape: Shape, depth: Dp) = drawBehind {
@@ -182,18 +300,18 @@ fun GoldButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
     val sink by animateDpAsState(if (pressed || !enabled) 4.dp else 0.dp, label = "sink")
     val face = if (enabled) Blood else Lapis
     Box(modifier.fillMaxWidth().padding(bottom = 2.dp)) {
-        Box(Modifier.matchParentSize().padding(top = 5.dp).clip(frameShape).background(Color(0xFF3A0D0A)))
+        Box(Modifier.matchParentSize().padding(top = 5.dp).clip(toranj).background(Color(0xFF3A0D0A)))
         Box(
             Modifier
                 .padding(top = sink, bottom = 5.dp - sink)
                 .fillMaxWidth()
-                .clip(frameShape)
+                .clip(toranj)
                 .background(lit(face))
                 .drawBehind {
                     // بازتاب نور روی نیمه‌ی بالا
                     drawRect(Color.White.copy(alpha = if (enabled) 0.11f else 0.03f), size = Size(size.width, size.height * 0.42f))
                 }
-                .border(2.dp, bevel(if (enabled) Parchment else Color(0xFF6A5A4A)), frameShape)
+                .border(2.dp, bevel(if (enabled) Parchment else Color(0xFF6A5A4A)), toranj)
                 .clickable(touch, indication = null, enabled = enabled, onClick = onClick)
                 .heightIn(min = 54.dp)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -211,7 +329,7 @@ fun GoldButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     OutlinedButton(
-        onClick = onClick, enabled = enabled, shape = frameShape,
+        onClick = onClick, enabled = enabled, shape = toranj,
         border = BorderStroke(1.5.dp, bevel(if (enabled) Gold else Color(0xFF6A5A4A))),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = PanelColor, contentColor = Parchment,
@@ -255,26 +373,32 @@ fun teamColor(team: Team) = if (team == Team.COURT) Crimson else Turquoise
 
 @Composable
 fun CardArt(role: Role, modifier: Modifier = Modifier) {
-    val shape = CutCornerShape(6.dp)
     Image(
         painter = painterResource(roleDrawableRes(role)),
         contentDescription = role.title,
         contentScale = ContentScale.Fit,
         modifier = modifier
             .aspectRatio(0.75f)
-            .hardShadow(shape, 5.dp)
-            .clip(shape)
+            .graphicsLayer {
+                rotationY = Tilt.value.x * 5f
+                rotationX = -Tilt.value.y * 4f
+            }
+            .hardShadow(arch, 5.dp)
+            .clip(arch)
             .drawWithContent {
                 drawContent()
-                // برق ملایم روی کارت
+                // برق ورق طلا که با کج‌کردن گوشی روی کارت می‌لغزد
+                val shift = Offset(size.width * (Tilt.value.x * 1.2f + Tilt.value.y * 0.6f), 0f)
                 drawRect(
                     Brush.linearGradient(
-                        0.2f to Color.Transparent, 0.38f to Color(0x2EFFFFFF), 0.55f to Color.Transparent,
-                        start = Offset.Zero, end = Offset(size.width, size.height)
-                    )
+                        0.3f to Color.Transparent, 0.45f to Color(0x55FFE59A), 0.5f to Color(0x10FFFFFF),
+                        0.56f to Color(0x30FFD66B), 0.7f to Color.Transparent,
+                        start = shift, end = shift + Offset(size.width, size.height * 0.6f)
+                    ),
+                    blendMode = BlendMode.Plus
                 )
             }
-            .border(2.dp, bevel(Gold), shape)
+            .border(2.5.dp, bevel(Gold), arch)
     )
 }
 

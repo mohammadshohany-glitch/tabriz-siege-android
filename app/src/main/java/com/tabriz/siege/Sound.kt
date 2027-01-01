@@ -5,6 +5,9 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.Handler
 import android.os.Looper
 
@@ -12,7 +15,7 @@ enum class Sfx(val res: Int) {
     TAP(R.raw.sfx_tap), FLIP(R.raw.sfx_flip), GAVEL(R.raw.sfx_gavel), NIGHT(R.raw.sfx_night),
     DEATH(R.raw.sfx_death), VICTORY(R.raw.sfx_victory), TICK(R.raw.sfx_tick),
     COURT(R.raw.act_court), BAQER(R.raw.act_baqer), HAKIM(R.raw.act_hakim), INFORMANT(R.raw.act_informant),
-    SATTAR(R.raw.act_sattar), MIR(R.raw.act_mir), BASKERVILLE(R.raw.act_baskerville), SEQAT(R.raw.act_seqat)
+    SATTAR(R.raw.act_sattar), BASKERVILLE(R.raw.act_baskerville), SEQAT(R.raw.act_seqat)
 }
 
 class SoundBox(private val context: Context) {
@@ -38,6 +41,7 @@ class SoundBox(private val context: Context) {
 
     fun play(s: Sfx) {
         if (!effects) return
+        buzz(s)
         // هنگام صدای عملیات، موزیک شب آرام می‌شود تا صدا شنیده شود
         if (s >= Sfx.COURT) {
             music?.setVolume(musicVolume * 0.55f, musicVolume * 0.55f)
@@ -47,8 +51,23 @@ class SoundBox(private val context: Context) {
         ids[s]?.let { pool.play(it, effectsVolume, effectsVolume, 1, 0, 1f) }
     }
 
-    fun playLater(s: Sfx, delayMs: Long) {
-        handler.postDelayed({ play(s) }, delayMs)
+    @Suppress("DEPRECATION")
+    private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+
+    /** لرزش هماهنگ با صدا: گلوله، ضربان قلب و مهر. */
+    @Suppress("DEPRECATION")
+    private fun buzz(s: Sfx) {
+        val pattern = when (s) {
+            Sfx.COURT -> longArrayOf(900, 70, 230, 70, 150, 90)
+            Sfx.BAQER -> longArrayOf(0, 220)
+            Sfx.HAKIM -> longArrayOf(100, 45, 200, 80, 820, 45, 200, 80)
+            Sfx.GAVEL, Sfx.DEATH, Sfx.VICTORY -> longArrayOf(0, 60)
+            else -> return
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 26) vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            else vibrator?.vibrate(pattern, -1)
+        }
     }
 
     /** choice: default ، night2 ، night3 ، none یا URI فایل افزوده‌شده. */

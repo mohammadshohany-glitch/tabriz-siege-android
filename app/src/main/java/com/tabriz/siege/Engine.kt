@@ -31,7 +31,8 @@ object Engine {
         val roles = rolePool(count, court, s.includeMirHashem).shuffled(random)
         return Game(
             players = s.names.mapIndexed { i, n -> Player(i + 1, n, roles[i]) },
-            bread = s.bread.coerceIn(1, MAX_BREAD)
+            bread = s.bread.coerceIn(1, MAX_BREAD),
+            startBread = s.bread.coerceIn(1, MAX_BREAD)
         )
     }
 
@@ -39,7 +40,30 @@ object Engine {
     private fun Game.kill(ids: Set<Int>) =
         copy(players = players.map { if (it.id in ids) it.copy(alive = false) else it })
 
-    fun checkVictory(g: Game): Game {
+    private fun fallenLine(kind: String, p: Player, day: Int) = "$kind|${p.name}|${p.role.title}|$day"
+
+    /** cause: آخرین اتفاقی که بازی را تمام کرده است. */
+    fun endReason(winner: Team, breadOut: Boolean, cause: String): String = when {
+        winner == Team.CONSTITUTIONALISTS -> when (cause) {
+            "vote" -> "انجمن با رأی خود آخرین عامل دربار را بیرون راند."
+            "shot" -> "تیر باقرخان کار آخرین عامل دربار را ساخت."
+            "volunteer" -> "آخرین عامل دربار خود از شهر رفت."
+            "expel" -> "آخرین عامل دربار از شهر اخراج شد."
+            else -> "دربار به دست خود، آخرین یارش را از دست داد."
+        }
+        breadOut -> when (cause) {
+            "sabotage" -> "خرابکاری در انبار، آخرین نان شهر را گرفت."
+            "tie" -> "تفرقه‌ی انجمن، آخرین نان را بر باد داد."
+            "shot" -> "تیر خطای باقرخان، شهر را بی‌نان کرد."
+            "seqat" -> "آخرین نان، خون‌بهای یک جان شد."
+            else -> "مرگ دو سردار، کمر شهر را شکست."
+        }
+        cause == "vote" || cause == "volunteer" || cause == "expel" || cause == "tie" ->
+            "انجمن یاران خود را راند و دربار دست بالا یافت."
+        else -> "شبیخون دربار، مدافعان را از پا انداخت."
+    }
+
+    fun checkVictory(g: Game, cause: String = "vote"): Game {
         val court = g.players.count { it.alive && it.role.team == Team.COURT }
         val city = g.players.count { it.alive && it.role.team == Team.CONSTITUTIONALISTS }
         // رأی دوبرابر، شهر را زنده نگه می‌دارد؛ محرومیت میرهاشم بعد از رأی‌گیری همان روز بی‌اثر است
@@ -52,7 +76,10 @@ object Engine {
                 Team.COURT to "دربار در شمار و رأی از شهر پیشی گرفت و شهر سقوط کرد."
             else -> return g
         }
-        return g.copy(phase = GamePhase.GAME_OVER, winner = team, winnerMessage = message)
+        return g.copy(
+            phase = GamePhase.GAME_OVER, winner = team, winnerMessage = message,
+            endReason = endReason(team, g.bread + g.held <= 0, cause)
+        )
     }
 
     /** وصیت باسکرویل و جریمه‌ی خروج هر دو رهبر. */
@@ -81,12 +108,13 @@ object Engine {
         return s
     }
 
-    private fun eliminate(g: Game, id: Int, logs: MutableList<String>): Game {
+    private fun eliminate(g: Game, id: Int, logs: MutableList<String>, kind: String): Game {
         val p = g.players.find { it.id == id && it.alive } ?: return g
         if (p.role == Role.SATTAR_KHAN && g.sattarProtected) return g.copy(sattarProtected = false)
         val s = afterDeaths(g.kill(setOf(id)), logs)
         return s.copy(
             bread = g.bread, held = g.held + (s.bread - g.bread),
+            fallen = s.fallen + fallenLine(kind, p, g.day),
             willHidden = g.willHidden || (s.willAnnounced && !g.willAnnounced && s.players.any { it.id == s.heirId && it.alive })
         )
     }
@@ -94,9 +122,9 @@ object Engine {
     /** اخراج دستی توسط راوی. */
     fun expel(g: Game, id: Int): Game {
         val p = g.players.find { it.id == id && it.alive } ?: return g
-        val s = eliminate(g, id, mutableListOf())
+        val s = eliminate(g, id, mutableListOf(), "e")
         val text = if (s.players.first { it.id == id }.alive) flagLine(p.name) else "${p.name} از بازی خارج شد."
-        return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"))
+        return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"), "expel")
     }
 
     fun sattar(g: Game) = g.players.find { it.role == Role.SATTAR_KHAN }
@@ -163,7 +191,7 @@ object Engine {
         }
         val out = g.players.first { it.id == leaders[0] }
         val logs = mutableListOf<String>()
-        val s = eliminate(back, out.id, logs)
+        val s = eliminate(back, out.id, logs, "v")
         val text = if (s.players.first { it.id == out.id }.alive) flagLine(out.name)
         else "${out.name} با $top رأی از شهر اخراج شد."
         return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"))
@@ -179,13 +207,14 @@ object Engine {
                 back.copy(
                     bread = maxOf(0, g.bread - 1),
                     voteText = "شهر به تصمیم نرسید و یک نان از دست رفت."
-                )
+                ),
+                "tie"
             )
         }
         val logs = mutableListOf<String>()
-        val s = eliminate(back, volunteer.id, logs)
+        val s = eliminate(back, volunteer.id, logs, "d")
         val text = "${volunteer.name} داوطلبانه از شهر بیرون رفت."
-        return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"))
+        return checkVictory(s.copy(voteText = text, history = s.history + "روز ${g.day}: $text"), "volunteer")
     }
 
     fun startIntroNight(g: Game) = g.copy(phase = GamePhase.INTRO_NIGHT)
@@ -315,6 +344,10 @@ object Engine {
         var s = g
         val logs = mutableListOf<String>()
         val dead = mutableSetOf<Int>()
+        var sabotaged = false
+        var paid = false
+        var saved = 0
+        var shot: Player? = null
         val baskerville = g.alive(Role.BASKERVILLE)
 
         fun sacrifice() {
@@ -338,6 +371,7 @@ object Engine {
                         logs.add("خرابکاری (${n.sabotageType.title}) خنثی شد.")
                     }
                     else -> {
+                        sabotaged = true
                         s = s.copy(sabotageCount = s.sabotageCount + 1, bread = maxOf(0, s.bread - 1))
                         logs.add("خرابکاری در شهر: یک نان از ذخیره کم شد.")
                     }
@@ -353,10 +387,13 @@ object Engine {
                         t.id == n.hakimTarget
                     if (n.seqatAct && !g.seqatUsed && g.bread > 0) {
                         // پیام صبح عمداً توانایی پنهان را لو نمی‌دهد
+                        paid = true
                         s = s.copy(seqatUsed = true, bread = maxOf(0, s.bread - 1))
                     } else if (!protected) {
                         dead.add(t.id)
                         logs.add("${t.name} دیشب کشته شد.")
+                    } else if (t.id == n.hakimTarget) {
+                        saved = 1
                     }
                 }
             }
@@ -386,6 +423,7 @@ object Engine {
                     s = s.copy(aynImmuneUsed = true)
                 } else {
                     dead.add(t.id)
+                    shot = t
                     if (t.role.team == Team.CONSTITUTIONALISTS) s = s.copy(bread = maxOf(0, s.bread - 1))
                     logs.add("${t.name} دیشب کشته شد.")
                 }
@@ -402,7 +440,19 @@ object Engine {
         s = afterDeaths(s.kill(dead), mutableListOf())
         val bread = maxOf(0, s.bread + g.held)
         val report = morningReport(g, s, dead, bread)
-        s = s.copy(bread = bread, held = 0, willHidden = false)
+        val gone = g.players.filter { it.id in dead && it.alive }.map { fallenLine("n", it, g.day) }
+        s = s.copy(bread = bread, held = 0, willHidden = false, fallen = s.fallen + gone, hakimSaves = s.hakimSaves + saved)
+        val courtLeft = s.players.any { it.alive && it.role.team == Team.COURT }
+        val victim = shot
+        val cause = when {
+            !courtLeft && victim?.role?.team == Team.COURT -> "shot"
+            bread <= 0 && s.leadersPenaltyApplied && !g.leadersPenaltyApplied -> "leaders"
+            bread <= 0 && victim?.role?.team == Team.CONSTITUTIONALISTS -> "shot"
+            bread <= 0 && paid -> "seqat"
+            bread <= 0 && sabotaged -> "sabotage"
+            bread <= 0 -> "leaders"
+            else -> "night"
+        }
 
         return checkVictory(
             s.copy(
@@ -410,7 +460,8 @@ object Engine {
                 votedToday = false, votes = emptyMap(), defendants = emptyList(), sattarProtected = false,
                 night = NightChoice(), history = s.history + nightRecord(g, dead),
                 players = s.players.map { it.copy(challenged = false, spoke = false) }
-            )
+            ),
+            cause
         )
     }
 }

@@ -51,9 +51,9 @@ enum class Fx(
     val ray: Color,
     private val jolts: FloatArray = floatArrayOf()
 ) {
-    COURT(2.2f, "بَنگ!", Color(0xFFB83028), Color(0xFF96201C), floatArrayOf(0f, 0.33f, 0.55f)),
+    COURT(2.5f, "بَنگ!", Color(0xFFB83028), Color(0xFF96201C), floatArrayOf(0.9f, 1.2f, 1.45f)),
     SHOTGUN(1.8f, "بوووم!", Color(0xFFD9701E), Color(0xFFB85412), floatArrayOf(0f)),
-    HEART(2.2f, "تالاپ تولوپ", Color(0xFF2E7C7A), Color(0xFF246464), floatArrayOf(0.15f, 1.1f)),
+    HEART(2.2f, "تالاپ تولوپ", Color(0xFF2E7C7A), Color(0xFF246464), floatArrayOf(0.1f, 1.25f)),
     FLAG(2.2f, "ایستادگی!", Color(0xFF4A6B8A), Color(0xFF3B5873)),
     FIST(2.2f, "مشروطه!", Color(0xFFF0B33C), Color(0xFFDE9628)),
     COIN(2.0f, "جِرینگ!", Color(0xFF5B3A6E), Color(0xFF48295A));

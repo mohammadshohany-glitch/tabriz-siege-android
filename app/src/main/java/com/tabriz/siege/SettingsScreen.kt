@@ -96,9 +96,9 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, sounds: Sou
             Panel {
                 Text("آزمایش صداهای شب", color = Gold, style = MaterialTheme.typography.titleLarge)
                 listOf(
-                    Sfx.COURT to "تیراندازی و خنده‌ی دربار", Sfx.MIR to "سکه‌ی میرهاشم", Sfx.SATTAR to "طبل ایستادگی ستارخان",
-                    Sfx.BASKERVILLE to "شیپور حمله‌ی باسکرویل", Sfx.HAKIM to "ضربان قلب حکیم",
-                    Sfx.SEQAT to "زنگ ثقةالاسلام", Sfx.INFORMANT to "پچ‌پچ خبرچین", Sfx.BAQER to "شاتگان باقرخان"
+                    Sfx.COURT to "فرمان آتش دربار", Sfx.SATTAR to "فریاد ستارخان",
+                    Sfx.BASKERVILLE to "فریاد باسکرویل", Sfx.HAKIM to "ضربان قلب حکیم",
+                    Sfx.SEQAT to "ذکر ثقةالاسلام", Sfx.INFORMANT to "پچ‌پچ خبرچین", Sfx.BAQER to "شاتگان باقرخان"
                 ).forEach { (sfx, label) ->
                     GhostButton("▶ $label", Modifier.fillMaxWidth(), enabled = settings.effects) { sounds.play(sfx) }
                 }

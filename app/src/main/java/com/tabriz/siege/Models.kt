@@ -155,7 +155,13 @@ data class Game(
     val step: NightStep = NightStep.COURT_AND_MIR,
     val night: NightChoice = NightChoice(),
     /** تاریخ‌نامه‌ی بازی برای مرور پایانی. */
-    val history: List<String> = emptyList()
+    val history: List<String> = emptyList(),
+    val startBread: Int = 3,
+    /** خارج‌شدگان به ترتیب: «نوع|نام|نقش|روز»؛ نوع n شب، v رأی، d داوطلب، e اخراج راوی. */
+    val fallen: List<String> = emptyList(),
+    val hakimSaves: Int = 0,
+    /** دلیل پایان بازی برای زیرتیتر خبرنامه. */
+    val endReason: String = ""
 )
 
 /** تنظیمات بازی آخر؛ بین اجراها ذخیره می‌شود. */
