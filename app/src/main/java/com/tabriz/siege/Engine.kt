@@ -139,7 +139,13 @@ object Engine {
 
     fun useWhiteFlag(g: Game): Game =
         if (g.alive(Role.SATTAR_KHAN) == null || g.whiteFlagUsed || g.sattarSabotageUsed) g
-        else g.copy(whiteFlagUsed = true, sattarProtected = true)
+        else g.copy(
+            whiteFlagUsed = true, sattarProtected = true,
+            sattarLocked = true, flagAtNight = g.phase == GamePhase.NIGHT
+        )
+
+    /** آیا دربار امشب از هدف گرفتن این بازیکن منع شده است؟ */
+    fun isLocked(g: Game, p: Player) = g.sattarLocked && p.role == Role.SATTAR_KHAN
 
     // ---------- روز و رأی‌گیری ----------
 
@@ -382,7 +388,7 @@ object Engine {
                 if (n.sattarAct) s = s.copy(sattarSabotageUsed = true)
                 val t = g.players.find { it.id == n.courtTarget && it.alive }
                 if (t != null) {
-                    val protected = (t.role == Role.SATTAR_KHAN && g.sattarProtected) ||
+                    val protected = (t.role == Role.SATTAR_KHAN && g.sattarProtected) || isLocked(g, t) ||
                         (t.role == Role.BAQER_KHAN && n.baqerShield) ||
                         t.id == n.hakimTarget
                     if (n.seqatAct && !g.seqatUsed && g.bread > 0) {
@@ -402,7 +408,7 @@ object Engine {
                 if (n.sattarAct) s = s.copy(sattarSabotageUsed = true)
                 val t = g.players.find { it.id == n.courtTarget && it.alive }
                 if (t != null && t.role == n.guessedRole && t.id !in dead &&
-                    !(t.role == Role.SATTAR_KHAN && g.sattarProtected)
+                    !(t.role == Role.SATTAR_KHAN && g.sattarProtected) && !isLocked(g, t)
                 ) {
                     dead.add(t.id)
                     logs.add("${t.name} دیشب کشته شد.")
@@ -458,7 +464,7 @@ object Engine {
             s.copy(
                 phase = GamePhase.DAY, day = s.day + 1, report = report, voteText = "",
                 votedToday = false, votes = emptyMap(), defendants = emptyList(), sattarProtected = false,
-                night = NightChoice(), history = s.history + nightRecord(g, dead),
+                night = NightChoice(), sattarLocked = g.flagAtNight, flagAtNight = false, history = s.history + nightRecord(g, dead),
                 players = s.players.map { it.copy(challenged = false, spoke = false) }
             ),
             cause

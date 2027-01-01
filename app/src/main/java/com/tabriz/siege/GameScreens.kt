@@ -648,7 +648,10 @@ private fun NightScreen(game: Game, sounds: SoundBox, onGame: (Game?) -> Unit) {
                     }
                     if (n.courtAction == CourtAction.KILL || n.courtAction == CourtAction.SIXTH_SENSE) {
                         wide { Text("هدف دربار", color = Crimson, fontWeight = FontWeight.Bold) }
-                        pick(alive, n.courtTarget) { set(n.copy(courtTarget = it)) }
+                        pick(alive, n.courtTarget, enabled = { !Engine.isLocked(game, it) }) { set(n.copy(courtTarget = it)) }
+                        if (alive.any { Engine.isLocked(game, it) }) wide {
+                            Text("ستارخان پرچم برافراشته؛ امشب دربار نمی‌تواند او را هدف بگیرد.", color = Gold)
+                        }
                     }
                     if (n.courtAction == CourtAction.SIXTH_SENSE) {
                         wide { Text("حدس نقش", color = Crimson, fontWeight = FontWeight.Bold) }

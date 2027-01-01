@@ -34,7 +34,7 @@ enum class Role(val title: String, val team: Team, val history: String, val abil
         "ستارخان",
         Team.CONSTITUTIONALISTS,
         "ستارخان، ملقب به سردار ملی، یکی از برجسته‌ترین رهبران مقاومت مسلحانه در تبریز بود. پس از آنکه بسیاری از محله‌ها در برابر فشار نیروهای دولتی پرچم سفید تسلیم بالا بردند، او در محله‌ی امیرخیز ایستادگی کرد و پرچم‌های سفید را پایین آورد.\n\nشجاعت و سازماندهی او روحیه را به مردم بازگرداند و باعث شد تبریز در طول محاصره‌ی سخت مقاومت کند تا راه برای پیروزی نهایی مشروطه‌خواهان و فتح تهران هموار شود.",
-        "پرچم سفید: یک بار، لحظه‌ی کشته یا اخراج شدن، هویتش فاش می‌شود و می‌ماند. یا به‌جای آن، یک بار خرابکاری دربار را خنثی می‌کند."
+        "پرچم سفید: یک بار، لحظه‌ی کشته یا اخراج شدن، هویتش فاش می‌شود و می‌ماند و دربار یک شب نمی‌تواند هدفش بگیرد. یا به‌جای آن، یک بار خرابکاری دربار را خنثی می‌کند."
     ),
     BAQER_KHAN(
         "باقرخان",
@@ -142,6 +142,9 @@ data class Game(
     val whiteFlagUsed: Boolean = false,
     val sattarSabotageUsed: Boolean = false,
     val sattarProtected: Boolean = false,
+    /** پس از برافراشتن پرچم، دربار یک شب نمی‌تواند ستارخان را هدف بگیرد. */
+    val sattarLocked: Boolean = false,
+    val flagAtNight: Boolean = false,
     val heirId: Int? = null,
     val willAnnounced: Boolean = false,
     val sacrificeUsed: Boolean = false,
